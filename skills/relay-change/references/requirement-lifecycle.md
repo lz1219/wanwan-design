@@ -52,17 +52,18 @@
 
 ## 看板与检查
 
-沿用项目首页，写明本阶段目标、需要人决定或验收的事项和下一步，链接需求看板。也可直接写在看板生成区上方，避免维护两份进度。生成区先显示任务计数和全部阻塞，再按需求目录与原表顺序显示前五项进行中的工作。展开索引进入各需求查看其余任务。排序不表达优先级，任务数量不能推算发布进度。旧版看板升级后运行一次 `--write` 并核对差异。
+沿用项目首页或看板生成区上方的手写部分，维护本阶段目标、需要人决定或验收的事项和下一步，避免维护两份进度。生成区先显示任务计数和全部阻塞，再列最多五项进行中的工作。按目录顺序每个需求每轮取一项，需求内保持表格顺序。没有进行中任务时展示待办。展开索引查看其余任务。排序不表达优先级，发布判断另查项目约定的验收条件。旧版看板升级后运行一次 `--write` 并核对差异。
 
 已用 Issue 看板的项目沿用原来源，仓库索引保留链接。采用本模板且将 Skill 存于 `.agents/skills/` 时，在项目根目录执行：
 
 ```sh
 python .agents/skills/relay-change/scripts/requirements.py --write
 python .agents/skills/relay-change/scripts/requirements.py --check
+python .agents/skills/relay-change/scripts/requirements.py --open "Req-YYYYMMDD-需求名称"
 python .agents/skills/relay-change/scripts/requirements.py --review "Req-YYYYMMDD-需求名称"
 ```
 
-`--write` 刷新 `docs/design/README.md`，汇总任务、已完成增量、关系和阻塞信息。`--check` 检查任务、编号、关系与看板时效。`--review` 检查主设计中的验收项是否有关联任务或书面验证安排。专题链接、细节和一致性由评审核对，实际验证另行执行。
+`--write` 刷新 `docs/design/README.md`。`--check` 检查任务、编号、关系与看板时效。`--open` 只读指定需求，依次列出阻塞、进行中和待办，保留原行号和交接信息。`--review` 检查主设计中的验收项是否有关联任务或书面验证安排。专题链接、细节和一致性由评审核对，实际验证另行执行。
 
 ### CI 里的只读检查
 

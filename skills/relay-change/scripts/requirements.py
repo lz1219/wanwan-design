@@ -199,6 +199,7 @@ def read_tasks(path, acceptance_ids):
         if status == "阻塞" and evidence in EMPTY_CELLS:
             report(index, f"{task_id} 阻塞时须记录原因或恢复条件")
         tasks.append({
+            "line": index + 1,
             "id": task_id,
             "plan": plan,
             "status": status,
@@ -306,6 +307,49 @@ def task_summary(name, tasks):
     return task_link, "；".join(results) or "—"
 
 
+def open_tasks(name, metadata):
+    """Read-only console view. Keep original task IDs and source line numbers."""
+    lines = [f"{metadata['title']} · docs/design/{name}/tasks.md"]
+    tasks = metadata["tasks"]
+    if tasks is None:
+        return "\n".join(lines + ["待建任务"])
+    for status in ("阻塞", "进行中", "待办"):
+        for task in tasks:
+            if task["status"] != status:
+                continue
+            criteria = "、".join(sorted(task["acceptance"])) or "—"
+            lines.append(f"L{task['line']}  {status} {task['id']}  {task['plan']}（{criteria}）")
+            for key, label in (("result", "实际完成"), ("evidence", "证据或交接")):
+                if task[key] not in EMPTY_CELLS:
+                    lines.append(f"  {label}：{task[key]}")
+    if len(lines) == 1:
+        lines.append("暂无未完任务。发布条件需另行核对。")
+    return "\n".join(lines)
+
+
+def work_sample(designs, status):
+    """Take at most one task per requirement per round, in source order."""
+    groups = []
+    for name, metadata in designs.items():
+        tasks = [task for task in metadata["tasks"] or [] if task["status"] == status]
+        if tasks:
+            groups.append((name, tasks))
+    sample = []
+    for offset in range(ACTIVE_LIMIT):
+        for name, tasks in groups:
+            if offset >= len(tasks):
+                continue
+            sample.append(task_item(name, designs[name], tasks[offset]))
+            if len(sample) == ACTIVE_LIMIT:
+                return sample
+    return sample
+
+
+def task_item(name, metadata, task):
+    label = table_text(f"{metadata['title']} / {task['id']}")
+    return f"- [{label}]({quote(name, safe='')}/tasks.md) {table_text(task['plan'])}"
+
+
 def render_board(designs, has_overview):
     rows = [
         "# 需求看板",
@@ -316,7 +360,6 @@ def render_board(designs, has_overview):
     if has_overview:
         rows.extend(["业务背景见 [项目概览](../project.md)。", ""])
     counts = Counter()
-    active = []
     blockers = []
     index = [
         BOARD_HEADER,
@@ -331,15 +374,8 @@ def render_board(designs, has_overview):
         for task in metadata["tasks"] or []:
             status = task["status"]
             counts[status] += 1
-            if status not in ("阻塞", "进行中"):
-                continue
-            label = table_text(f"{metadata['title']} / {task['id']}")
-            target = f"{quote(name, safe='')}/tasks.md"
-            item = f"- [{label}]({target}) {table_text(task['plan'])}"
             if status == "阻塞":
-                blockers.append(f"{item} — {table_text(task['evidence'])}")
-            elif len(active) < ACTIVE_LIMIT:
-                active.append(item)
+                blockers.append(f"{task_item(name, metadata, task)} — {table_text(task['evidence'])}")
     if not designs:
         return "\n".join(rows + ["暂无需求。"]) + "\n"
     stats = " · ".join(f"{state} {counts[state]}" for state in TASK_STATES)
@@ -349,11 +385,13 @@ def render_board(designs, has_overview):
         rows.extend(["", f"其中 {missing} 个需求待建任务。"])
     if blockers:
         rows.extend(["", "## 阻塞任务", "", *blockers])
-    if active:
-        rows.extend(["", "## 进行中（按目录和任务表顺序）", "", *active])
-        remaining = counts["进行中"] - len(active)
+    focus = "进行中" if counts["进行中"] else "待办"
+    if counts[focus]:
+        sample = work_sample(designs, focus)
+        rows.extend(["", f"## {focus}（按需求轮流展示）", "", *sample])
+        remaining = counts[focus] - len(sample)
         if remaining:
-            rows.extend(["", f"另有 {remaining} 项进行中，展开索引查看各需求的任务记录。"])
+            rows.extend(["", f"另有 {remaining} 项{focus}，展开索引查看各需求的任务记录。"])
     rows.extend(["", "<details>", "<summary>全部需求、已完成增量与依赖</summary>", "",
                  *index, "", "</details>"])
     return "\n".join(rows) + "\n"
@@ -431,6 +469,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="更新 docs/design/README.md")
     mode.add_argument("--check", action="store_true", help="检查需求关系、任务记录和看板时效")
+    mode.add_argument("--open", dest="unfinished", metavar="需求目录名", help="只读查看未完任务、行号与交接")
     mode.add_argument("--review", metavar="需求目录名", help="只读检查指定需求的验收覆盖，缺口输出提示")
     parser.add_argument("--base", metavar="Git版本", help="配合 --review 对比同一路径的验收条目与关联任务")
     args = parser.parse_args()
@@ -442,13 +481,18 @@ def main():
     try:
         if not project.is_dir():
             raise ValueError(f"项目目录不存在或不是目录：{project}")
-        if args.review is not None:
+        selected = args.review if args.review is not None else args.unfinished
+        if selected is not None:
             design = next(
-                (path for path in root.glob("*/design.md") if path.parent.name == args.review),
+                (path for path in root.glob("*/design.md") if path.parent.name == selected),
                 None,
             )
             if design is None:
-                raise ValueError(f"未找到需求目录：{args.review}")
+                raise ValueError(f"未找到需求目录：{selected}")
+            if args.unfinished is not None:
+                sys.stdout.reconfigure(encoding="utf-8")
+                print(open_tasks(selected, read_design(design)))
+                return 0
             current = read_design(design, review=True)
             warnings = current["coverage_warnings"]
             if args.base is not None:

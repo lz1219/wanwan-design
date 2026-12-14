@@ -21,7 +21,7 @@ description: Turn informal feature requests and changes of direction into agreed
 
 ## 进入实施或评审
 
-- **实施、续做或验收**。核对原任务、验收项与当前改动。从目标模块查适用编码规范和参考实现，按 [小步实施与验收](references/implementation.md) 交付并写回结果。
+- **实施、续做或验收**。从项目首页定位当前目标。采用本模板的长任务表，先从项目根运行 `python <本 Skill 目录>/scripts/requirements.py --open <需求目录名>`，按行号核对原任务、验收项与当前改动。按 [小步实施与验收](references/implementation.md) 核对规范、实施并写回结果。发布判断依据本阶段验收条件，不能只看未完任务数。
 - **设计评审或演进**。按契约、数据、交互和恢复风险选择 [技术章节](references/design-sections.md)。拆页、跨版本变更和需求关系参照 [需求演进](references/requirement-lifecycle.md)。
 
 ## 明确需求与现状

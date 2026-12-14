@@ -220,6 +220,71 @@ class RequirementsTests(unittest.TestCase):
         self.board.write_text(preview.stdout, encoding="utf-8")
         self.assertEqual(self.run_board(self.project, "--check").returncode, 0)
 
+    def test_overview_shows_more_than_the_first_busy_requirement(self):
+        first = self.create_requirement()
+        tasks = first / "tasks.md"
+        template = tasks.read_text(encoding="utf-8")
+        design = (first / "design.md").read_text(encoding="utf-8")
+
+        def add(name, title, rows):
+            folder = self.design_root / name
+            folder.mkdir(exist_ok=True)
+            (folder / "design.md").write_text(
+                design.replace("Example", title), encoding="utf-8")
+            (folder / "tasks.md").write_text(template.replace(
+                "| T1 | 填写要交付的结果 | 待办 | AC-1 | — | — |", rows), encoding="utf-8")
+
+        add(first.name, "Example", "\n".join(
+            f"| T{i} | 批次{i} | 进行中 | AC-1 | — | — |" for i in range(1, 20)))
+        add("Req-z", "通知", "| T1 | 失败恢复 | 进行中 | AC-1 | — | — |")
+        top = self.run_board(self.project).stdout.split("<details>", 1)[0]
+        self.assertIn("通知 / T1", top)
+        self.assertIn("另有 15 项进行中", top)
+        self.assertNotIn("批次5", top)
+        add(first.name, "Example", "| T1 | 排队 | 待办 | AC-1 | — | — |")
+        add("Req-z", "通知", "| T1 | 检查 | 待办 | AC-1 | — | — |")
+        top = self.run_board(self.project).stdout.split("<details>", 1)[0]
+        self.assertIn("排队", top)
+        self.assertIn("检查", top)
+
+    def test_open_filters_history_preserving_ids_evidence_and_disk(self):
+        folder = self.create_requirement()
+        tasks = folder / "tasks.md"
+        rows = [f"| T{i} | 旧项 | 完成 | AC-1 | 历史结果 | 回执 |" for i in range(1, 501)]
+        rows.extend(["| T501 | 取消项 | 取消 | AC-1 | — | — |",
+                     "| T502 | 恢复 | 进行中 | AC-1 | 已联调 | 下一步复测 |",
+                     "| T503 | 交付 | 阻塞 | AC-1 | — | 等待样例 |",
+                     "| T504 | 记录 | 待办 | — | — | — |"])
+        tasks.write_text(tasks.read_text(encoding="utf-8").replace(
+            "| T1 | 填写要交付的结果 | 待办 | AC-1 | — | — |", "\n".join(rows))
+            + "\n## 旧证据\n历史日志\n", encoding="utf-8")
+        original = tasks.read_bytes()
+        result = self.run_board(self.project, "--open", folder.name)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for phrase in ("T502", "已联调", "下一步复测", "T503", "等待样例", "AC-1", "T504"):
+            self.assertIn(phrase, result.stdout)
+        self.assertLess(result.stdout.index("T503"), result.stdout.index("T502"))
+        line = tasks.read_text(encoding="utf-8").splitlines().index(rows[-2]) + 1
+        self.assertIn(f"L{line}  阻塞 T503", result.stdout)
+        for phrase in ("历史", "取消项", "旧项"):
+            self.assertNotIn(phrase, result.stdout)
+        self.assertEqual(tasks.read_bytes(), original)
+        self.assertFalse(self.board.exists())
+        self.assertIn("未找到需求", self.run_board(self.project, "--open", "../bad").stderr)
+
+    def test_open_distinguishes_unplanned_and_closed_and_checks_invalid_rows(self):
+        folder = self.create_requirement()
+        tasks = folder / "tasks.md"
+        template = tasks.read_text(encoding="utf-8")
+        tasks.unlink()
+        self.assertIn("待建任务", self.run_board(self.project, "--open", folder.name).stdout)
+        tasks.write_text(template.replace("| 待办 |", "| 取消 |"), encoding="utf-8")
+        self.assertIn("暂无未完任务", self.run_board(self.project, "--open", folder.name).stdout)
+        tasks.write_text(template.replace("| 待办 |", "| 完成 |"), encoding="utf-8")
+        invalid = self.run_board(self.project, "--open", folder.name)
+        self.assertEqual(invalid.returncode, 1)
+        self.assertIn("完成时须记录", invalid.stderr)
+
     def test_unplanned_requirement_is_distinct_from_empty_board(self):
         empty = self.run_board(self.project)
         self.assertIn("暂无需求", empty.stdout)
