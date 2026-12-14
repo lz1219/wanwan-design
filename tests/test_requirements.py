@@ -138,6 +138,64 @@ class RequirementsTests(unittest.TestCase):
             (SCRIPT.parent.parent / "assets/tasks.md").read_text(encoding="utf-8"), encoding="utf-8")
         return requirement
 
+    def test_search_finds_criterion_and_only_its_local_open_tasks_before_history(self):
+        folder = self.create_requirement("| AC-2 | 预约退信 | 批准仍保留 |\n")
+        tasks = folder / "tasks.md"
+        tasks.write_text(tasks.read_text(encoding="utf-8").replace(
+            "| T1 | 填写要交付的结果 | 待办 | AC-1 | — | — |",
+            "| T1 | 名单导入 | 待办 | AC-1 | — | — |\n"
+            "| T2 | 投递异常 | 进行中 | AC-2 | 模拟通过 | 需复核真实回执 |"), encoding="utf-8")
+        for i in range(12):
+            other = self.design_root / f"Req-{i:02}"
+            other.mkdir()
+            (other / "design.md").write_text((folder / "design.md").read_text(
+                encoding="utf-8").replace("预约退信", "历史"), encoding="utf-8")
+            (other / "tasks.md").write_text(tasks.read_text(encoding="utf-8").replace(
+                "投递异常 | 进行中", "预约退信 | 完成"), encoding="utf-8")
+        before = tasks.read_bytes()
+        result = self.run_board(self.project, "--search", "预约退信")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLess(result.stdout.index("Req-example"), result.stdout.index("Req-00"))
+        for text in ("design.md:6", "AC-2", "批准仍保留", "tasks.md:", "T2",
+                     "进行中", "需复核真实回执", "完成", "13", "仅显示"):
+            self.assertIn(text, result.stdout)
+        self.assertNotIn("名单导入", result.stdout)
+        self.assertNotIn("Req-11", result.stdout)
+        self.assertFalse(self.board.exists())
+        self.assertEqual(before, tasks.read_bytes())
+
+        # Historical criteria can match verbatim too. Do not let them hide live work.
+        for path in self.design_root.glob("Req-0*/design.md"):
+            path.write_text((folder / "design.md").read_text(encoding="utf-8"), encoding="utf-8")
+        rerun = self.run_board(self.project, "--search", "预约退信")
+        self.assertIn("Req-example", rerun.stdout.splitlines()[1])
+
+    def test_search_literal_text_ids_and_examples(self):
+        folder = self.create_requirement("| AC-10 | 其他场景 | 其他结果 |\n"
+                                         "## 决策\nAPI.V2 保留\n```\n虚构命中\n```\n")
+        tasks = folder / "tasks.md"
+        tasks.write_text(tasks.read_text(encoding="utf-8").replace(
+            "| T1 |", "| T10 |"), encoding="utf-8")
+        for term in ("api.v2", "Req-example", "EXAMPLE", "ac-10", "t10"):
+            with self.subTest(term=term):
+                result = self.run_board(self.project, "--search", term)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Req-example", result.stdout)
+        for term in ("api.v.", "虚构命中", "T1", "AC-100"):
+            self.assertIn("未命中", self.run_board(self.project, "--search", term).stdout)
+        self.assertNotEqual(self.run_board(self.project, "--search", "  ").returncode, 0)
+
+    def test_search_reports_partial_results_for_invalid_requirement(self):
+        self.create_requirement()
+        broken = self.design_root / "Req-bad"
+        broken.mkdir()
+        (broken / "design.md").write_text("无元数据", encoding="utf-8")
+        result = self.run_board(self.project, "--search", "example")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Req-example", result.stdout)
+        self.assertIn("Req-bad", result.stderr)
+        self.assertIn("不完整", result.stderr)
+
     def test_unknown_verification_reference_is_not_a_definition(self):
         requirement = self.create_requirement(
             '## 3. 实施、验证与发布\n| 验收项 | 验证方式 |\n|---|---|\n| AC-999 | test |\n')

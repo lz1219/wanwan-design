@@ -25,6 +25,7 @@ BOARD_END = "<!-- /ai-workflow:board -->"
 BOARD_SOURCE = "由各需求的 `design.md` 和 `tasks.md` 生成。"
 BOARD_HEADER = "| 需求 | 当前任务 | 已完成增量 | 前置需求 | 演进自 | 相关 |"
 ACTIVE_LIMIT = 5
+SEARCH_LIMIT = 8
 
 
 def visible_lines(lines):
@@ -85,8 +86,9 @@ def acceptance_data(lines):
     return criteria, verification
 
 
-def read_design(path, *, review=False):
-    lines = path.read_text(encoding="utf-8-sig").splitlines()
+def read_design(path, *, review=False, lines=None):
+    if lines is None:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
     if not lines or lines[0] != "---" or "---" not in lines[1:]:
         raise ValueError(f"{path}: 缺少需求元数据")
     metadata = {}
@@ -307,6 +309,100 @@ def task_summary(name, tasks):
     return task_link, "；".join(results) or "—"
 
 
+def search_candidate(path, match):
+    """Return one bounded location per requirement, joining ACs only within it."""
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    design = read_design(path, lines=lines)
+    name = path.parent.name
+    criteria = {}
+    location = None
+    in_acceptance = False
+    for number, line in enumerate(visible_lines(lines), 1):
+        if re.match(r"^#{1,2}\s", line):
+            in_acceptance = bool(ACCEPTANCE_SECTION.fullmatch(line))
+        hit = match(line)
+        if not hit:
+            continue
+        cells = table_cells(line) if in_acceptance else None
+        is_ac = cells and re.fullmatch(r"AC-\d+", cells[0])
+        start = max(0, hit.start() - 45)
+        snippet = ("…" if start else "") + line[start:start + 140]
+        if start + 140 < len(line):
+            snippet += "…"
+        source = f"design.md:{number}  {snippet}"
+        if is_ac:
+            criteria[cells[0]] = source
+        elif location is None:
+            location = source
+    if not location and (match(name) or match(design["title"])):
+        location = "design.md:1"
+
+    pending = []
+    history = None
+    linked_source = None
+    for task in design["tasks"] or []:
+        refs = task["acceptance"]
+        linked = criteria.keys() & refs
+        if not linked and not any(match(s) for s in (
+            task["id"], task["plan"], task["result"], task["evidence"], *refs
+        )):
+            continue
+        label = "、".join(sorted(refs)) or "—"
+        text = (f"tasks.md:{task['line']}  {task['status']} {task['id']}（{label}）"
+                f"{task['plan']} | {task['result']} | {task['evidence']}")
+        if len(text) > 220:
+            text = text[:219] + "…"
+        if task["status"] in ("完成", "取消"):
+            history = history or text
+        else:
+            if linked and not linked_source:
+                linked_source = criteria[min(linked)]
+            pending.append(text)
+    source = linked_source or next(iter(criteria.values()), location)
+    if not (source or history or pending):
+        return None
+    result = [f"docs/design/{name} · {design['title'][:100]}"]
+    if source:
+        result.append(source)
+    if history and not pending:
+        result.append(history)
+    result.extend(pending[:2])
+    if len(pending) > 2:
+        result.append(f"另有 {len(pending) - 2} 项未完匹配，见 --open {name}")
+    # Sort live matches first. A matching AC is stronger than free text.
+    rank = (not pending, not criteria, not source)
+    return rank, name, "\n  ".join(result)
+
+
+def search_designs(root, query):
+    if not root.is_dir():
+        raise ValueError(f"未找到需求根目录：{root}")
+    keyword = re.escape(query)
+    if re.fullmatch(r"(?:AC-|T)\d+", query, re.IGNORECASE):
+        keyword = rf"(?<![A-Za-z0-9]){keyword}(?![A-Za-z0-9])"
+    match = re.compile(keyword, re.IGNORECASE).search
+    hits, errors = [], []
+    for path in sorted(root.glob("*/design.md")):
+        try:
+            candidate = search_candidate(path, match)
+        except (OSError, ValueError) as error:
+            errors.append(f"{path.parent.name}：{error}")
+            continue
+        if candidate:
+            hits.append(candidate)
+    if hits:
+        more = f"，仅显示前 {SEARCH_LIMIT} 个，请缩小关键词" if len(hits) > SEARCH_LIMIT else ""
+        print(f"匹配 {len(hits)} 个需求{more}。候选需核对适用范围。")
+        for _, _, result in sorted(hits)[:SEARCH_LIMIT]:
+            print(result)
+    else:
+        print("已读取的需求未命中，请核对同义词、专题页或其他项目记录。")
+    if errors:
+        print(f"检索不完整，{len(errors)} 个需求读取失败：", *errors[:3], sep="\n", file=sys.stderr)
+        return 1
+    return 0
+
+
 def open_tasks(name, metadata):
     """Read-only console view. Keep original task IDs and source line numbers."""
     lines = [f"{metadata['title']} · docs/design/{name}/tasks.md"]
@@ -470,6 +566,7 @@ def main():
     mode.add_argument("--write", action="store_true", help="更新 docs/design/README.md")
     mode.add_argument("--check", action="store_true", help="检查需求关系、任务记录和看板时效")
     mode.add_argument("--open", dest="unfinished", metavar="需求目录名", help="只读查看未完任务、行号与交接")
+    mode.add_argument("--search", metavar="关键词", help="只读检索主设计、验收和任务，返回原行号")
     mode.add_argument("--review", metavar="需求目录名", help="只读检查指定需求的验收覆盖，缺口输出提示")
     parser.add_argument("--base", metavar="Git版本", help="配合 --review 对比同一路径的验收条目与关联任务")
     args = parser.parse_args()
@@ -481,6 +578,11 @@ def main():
     try:
         if not project.is_dir():
             raise ValueError(f"项目目录不存在或不是目录：{project}")
+        if args.search is not None:
+            if not args.search.strip():
+                parser.error("--search 需要非空关键词")
+            sys.stdout.reconfigure(encoding="utf-8")
+            return search_designs(root, args.search.strip())
         selected = args.review if args.review is not None else args.unfinished
         if selected is not None:
             design = next(

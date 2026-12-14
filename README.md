@@ -79,7 +79,7 @@ python .agents/skills/relay-change/scripts/requirements.py --write
 python .agents/skills/relay-change/scripts/requirements.py --check
 ```
 
-接手长任务表时，用 `python .agents/skills/relay-change/scripts/requirements.py --open "Req-YYYYMMDD-需求名称"` 只读查看未完任务、原行号和交接。已有手写需求索引时，在希望显示看板的位置选定[自动更新区域](skills/relay-change/references/requirement-lifecycle.md#看板与检查)，区域外继续由团队维护。
+只记得业务关键词时，运行 `python .agents/skills/relay-change/scripts/requirements.py --search "预约退信"` 查找候选需求、验收和关联任务的原行号。已知目录后改用 `--open "Req-YYYYMMDD-需求名称"` 查看未完任务和交接。两者都只读当前文件，无需维护索引副本。已有手写需求索引时，在希望显示看板的位置选定[自动更新区域](skills/relay-change/references/requirement-lifecycle.md#看板与检查)，区域外继续由团队维护。
 
 评审指定需求时，可运行 `python .agents/skills/relay-change/scripts/requirements.py --review "Req-YYYYMMDD-需求名称"`。它检查「需求与验收」中的每条编号是否有关联任务或书面验证安排。覆盖缺口只输出提示，验收结果由实际验证和评审确认。
 
