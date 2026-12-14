@@ -24,6 +24,7 @@ BOARD_START = "<!-- ai-workflow:board -->"
 BOARD_END = "<!-- /ai-workflow:board -->"
 BOARD_SOURCE = "由各需求的 `design.md` 和 `tasks.md` 生成。"
 BOARD_HEADER = "| 需求 | 当前任务 | 已完成增量 | 前置需求 | 演进自 | 相关 |"
+ACTIVE_LIMIT = 5
 
 
 def visible_lines(lines):
@@ -314,28 +315,47 @@ def render_board(designs, has_overview):
     ]
     if has_overview:
         rows.extend(["业务背景见 [项目概览](../project.md)。", ""])
-    rows.extend([
+    counts = Counter()
+    active = []
+    blockers = []
+    index = [
         BOARD_HEADER,
         "|---|---|---|---|---|---|",
-    ])
-    blockers = []
+    ]
     for name, metadata in designs.items():
         current, results = task_summary(name, metadata["tasks"])
         cells = [design_link(name, designs), current, results]
         for references in (metadata["depends_on"], metadata["follows"], metadata["related"]):
             cells.append("、".join(design_link(key, designs) for key in references) or "—")
-        rows.append("| " + " | ".join(cells) + " |")
+        index.append("| " + " | ".join(cells) + " |")
         for task in metadata["tasks"] or []:
-            if task["status"] == "阻塞":
-                label = table_text(f"{metadata['title']} / {task['id']}")
-                target = f"{quote(name, safe='')}/tasks.md"
-                plan = table_text(task["plan"])
-                evidence = table_text(task["evidence"])
-                blockers.append(f"- [{label}]({target}) {plan} — {evidence}")
+            status = task["status"]
+            counts[status] += 1
+            if status not in ("阻塞", "进行中"):
+                continue
+            label = table_text(f"{metadata['title']} / {task['id']}")
+            target = f"{quote(name, safe='')}/tasks.md"
+            item = f"- [{label}]({target}) {table_text(task['plan'])}"
+            if status == "阻塞":
+                blockers.append(f"{item} — {table_text(task['evidence'])}")
+            elif len(active) < ACTIVE_LIMIT:
+                active.append(item)
     if not designs:
-        rows.append("| 暂无需求 | — | — | — | — | — |")
+        return "\n".join(rows + ["暂无需求。"]) + "\n"
+    stats = " · ".join(f"{state} {counts[state]}" for state in TASK_STATES)
+    rows.append(f"**{len(designs)} 个需求 · {sum(counts.values())} 条任务**　{stats}")
+    missing = sum(meta["tasks"] is None for meta in designs.values())
+    if missing:
+        rows.extend(["", f"其中 {missing} 个需求待建任务。"])
     if blockers:
         rows.extend(["", "## 阻塞任务", "", *blockers])
+    if active:
+        rows.extend(["", "## 进行中（按目录和任务表顺序）", "", *active])
+        remaining = counts["进行中"] - len(active)
+        if remaining:
+            rows.extend(["", f"另有 {remaining} 项进行中，展开索引查看各需求的任务记录。"])
+    rows.extend(["", "<details>", "<summary>全部需求、已完成增量与依赖</summary>", "",
+                 *index, "", "</details>"])
     return "\n".join(rows) + "\n"
 
 
@@ -364,7 +384,7 @@ def legacy_board(text):
     ))
 
 
-def board_document(original, content, *, check):
+def board_document(original, content):
     """Replace only the opted-in region, preserving surrounding bytes."""
     bom = b"\xef\xbb\xbf" if original and original.startswith(b"\xef\xbb\xbf") else b""
     text = (original or b"").decode("utf-8-sig")
@@ -381,8 +401,6 @@ def board_document(original, content, *, check):
     else:
         if original is not None and not legacy_board(text):
             raise ValueError(f"已有需求索引。接入自动看板时，在选定位置分别加入 {BOARD_START} 和 {BOARD_END}")
-        if check and original is not None and text.replace("\r\n", "\n") == content:
-            return original
         newline = "\r\n" if "\r\n" in text else "\n"
         document = f"{title}\n\n{BOARD_START}\n{body}{BOARD_END}\n".replace("\n", newline)
     return bom + document.encode("utf-8")
@@ -447,14 +465,14 @@ def main():
         content = render_board(load_designs(root), (root.parent / "project.md").is_file())
         if args.write or args.check:
             original = board.read_bytes() if board.exists() else None
-            updated = board_document(original, content, check=args.check)
+            updated = board_document(original, content)
             if args.write and original != updated:
                 write_board(board, original, updated)
             elif args.check and original != updated:
                 raise ValueError(f"{board}: 看板需重新生成")
         else:
             sys.stdout.reconfigure(encoding="utf-8")
-            print(content, end="")
+            print(board_document(None, content).decode("utf-8"), end="")
     except (ValueError, OSError) as error:
         print(error, file=sys.stderr)
         return 1

@@ -43,7 +43,7 @@ python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --doctor
 
 ## 两条路径
 
-- **创建 Spring 项目**：确定技术选择，按需借鉴用户提供的参考项目，生成构建配置、应用入口和基础测试，按团队确认的入口验证，例如仓库的 Gradle Wrapper 或团队统一安装的 Maven。
+- **创建 Spring 项目**：先确认首个可演示结果、目录职责和开发规范，多模块工程画出依赖方向。在 `AGENTS.md` 等入口记录约定，再生成构建配置、应用入口和基础测试。按团队确认的入口验证，例如仓库的 Gradle Wrapper 或团队统一安装的 Maven。
 - **接入已有项目**：根据构建清单、锁文件和 CI 确认工程边界，沿目标模块的一条真实链路核对行为和验证。把日常使用的结论写入既有开发文档，简单项目可直接写进根 `AGENTS.md`。只有冲突、未决事项或分批接入需要持续跟踪时，才长期保留接入摘要。见 [接入探查与交付](skills/relay-onboard/references/onboarding.md)。
 
 首版规范区分已有约束、观察到的习惯和建议的默认做法。影响设计方向的缺口先讨论，局部可逆的建议可随首个需求设计一起审查。已有适用的规范或技术决定就直接引用。见[第一版规范的形成与修订](skills/relay-onboard/references/base-standards.md#第一版规范的形成与修订)。
@@ -58,7 +58,7 @@ python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --doctor
 
 需要独立设计时，AI 从 `AGENTS.md` 进入，核对现有行为、调用入口和项目规范，再用 [设计模板](skills/relay-change/assets/design.md) 创建或更新设计。默认位置为 `docs/design/Req-YYYYMMDD-需求名称/design.md`。设计记录业务规则、验收、技术方案和评审决定，按需补充 [技术章节](skills/relay-change/references/design-sections.md)。前后端或多个仓库共同交付同一能力时，共用主设计和验收编号，各模块沿用自己的验证命令。
 
-设计先写清能区分不同方案的实例，再按契约、流程、数据和发布风险展开。编码时从改动模块找到有效配置、团队约定和参考实现。验收时分别核对业务行为与代码约束，结果写回原任务或 PR。
+评审先看一个场景改前和改后的结果、保留的行为、关键风险及待决定的问题。涉及实体归属、多方调用或业务分支时，AI 主动画图或更新已有图，细节仍放在对应设计小节。复审聚焦变化和受影响的验收项。验收时分别核对业务行为与代码约束，结果写回原任务或 PR。
 
 先按变更影响选择工作量。人已明确范围和最终效果的局部变更，可直接实施并验证。新的设计取舍与人审查通过后再实施。已有对应设计且预期变化，就更新原设计中的规则和验收。修复实现偏差时，引用原验收，在任务或 PR 中记录回归结果。需要以后接手的事项留下能从项目找到的记录。高风险变更补充评审、兼容、发布和恢复安排。
 
@@ -70,7 +70,7 @@ python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --doctor
 
 一份设计默认用小节组织。有多个实施增量时拆任务。局部契约或取舍需要单独维护时，把细节移到专题页，从原 `design.md` 链接。专题共用一份验收与任务记录。能够独立交付和维护的业务能力可拆为关联需求。并行变更合并前核对预期、任务引用、编号和生效条件。见 [需求演进与索引](skills/relay-change/references/requirement-lifecycle.md)。
 
-每个需求目录配一份 [任务看板](skills/relay-change/assets/tasks.md)，按增量记录本次计划、实际改动和证据。总看板显示当前任务、已完成增量、需求关系和阻塞原因。隔离测试与正式数据验收可以单独交付时，分别记录进度。
+每个需求目录配一份 [任务看板](skills/relay-change/assets/tasks.md)，按增量记录计划、实际改动和证据。总看板先列状态计数、全部阻塞和按目录及表内顺序排列的前五项进行中任务，展开索引查看各需求、已完成增量和依赖。项目目标和待决定事项可写在生成区上方。升级后用 `--write` 刷新一次，核对差异后运行 `--check`。
 
 采用本模板的项目可用 [看板工具](skills/relay-change/scripts/requirements.py) 刷新或检查 `docs/design/README.md`。例如把 Skill 放进目标仓库的 `.agents/skills/` 后，从目标仓库根目录执行以下命令。辅助脚本使用 Python 3.9 或更新版本。
 

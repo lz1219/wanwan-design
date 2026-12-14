@@ -200,13 +200,42 @@ class RequirementsTests(unittest.TestCase):
         self.assertEqual(self.run_board(self.project, "--write").returncode, 0)
         self.assertEqual(self.board.read_bytes(), generated)
 
-    def test_legacy_board_refreshes_but_mixed_legacy_index_requires_opt_in(self):
-        self.create_requirement()
+    def test_board_surfaces_blockers_and_bounds_active_work_before_history(self):
+        tasks = self.create_requirement() / "tasks.md"
+        rows = [f"| T{i} | 增量{i} | 进行中 | AC-1 | — | — |" for i in range(1, 35)]
+        rows.extend(["| T35 | 联调 | 阻塞 | AC-1 | — | 等待样例 |",
+                     "| T36 | 旧交付 | 完成 | AC-1 | 历史结果 | 回执 |"])
+        tasks.write_text(tasks.read_text(encoding="utf-8").replace(
+            "| T1 | 填写要交付的结果 | 待办 | AC-1 | — | — |", "\n".join(rows)), encoding="utf-8")
         preview = self.run_board(self.project)
         self.assertEqual(preview.returncode, 0, preview.stderr)
-        legacy = preview.stdout
-        self.board.write_text(legacy, encoding="utf-8")
+        top, history = preview.stdout.split("<details>", 1)
+        self.assertIn("进行中 34", top)
+        self.assertLess(top.index("等待样例"), top.index("增量1"))
+        self.assertIn("另有 29 项进行中", top)
+        self.assertNotIn("增量6", top)
+        self.assertNotIn("历史结果", top)
+        self.assertIn("历史结果", history)
+        self.assertFalse(self.board.exists())
+        self.board.write_text(preview.stdout, encoding="utf-8")
         self.assertEqual(self.run_board(self.project, "--check").returncode, 0)
+
+    def test_unplanned_requirement_is_distinct_from_empty_board(self):
+        empty = self.run_board(self.project)
+        self.assertIn("暂无需求", empty.stdout)
+        (self.create_requirement() / "tasks.md").unlink()
+        preview = self.run_board(self.project)
+        self.assertIn("1 个需求待建任务", preview.stdout)
+        self.assertNotIn("## 进行中", preview.stdout)
+
+    def test_legacy_board_refreshes_but_mixed_legacy_index_requires_opt_in(self):
+        self.create_requirement()
+        legacy = ("# 需求看板\n\n由各需求的 `design.md` 和 `tasks.md` 生成。\n\n"
+                  "| 需求 | 当前任务 | 已完成增量 | 前置需求 | 演进自 | 相关 |\n"
+                  "|---|---|---|---|---|---|\n"
+                  "| [Example](Req-example/design.md) | [待办 1](Req-example/tasks.md) | — | — | — | — |\n")
+        self.board.write_text(legacy, encoding="utf-8")
+        self.assertIn("看板需重新生成", self.run_board(self.project, "--check").stderr)
         extra = legacy + "\n## Release notes\nHandwritten\n"
         self.board.write_text(extra, encoding="utf-8")
         self.assertEqual(self.run_board(self.project, "--write").returncode, 1)
