@@ -253,6 +253,58 @@ class RequirementsTests(unittest.TestCase):
             self.assertNotIn(text, result.stdout)
         self.assertFalse(self.board.exists())
 
+    def test_scoped_handoff_keeps_selected_evidence_out_of_the_work_queue(self):
+        self.add_design("mail", rows=(
+            "| T1 | 发布 | 完成 | AC-1 | 预览上线 | 【交接】预览通过，正式对账待验 |\n"
+            "| T2 | 历史 | 完成 | AC-1 | 无关结果 | 旧回执 |\n"
+            "| T3 | 正式对账 | 阻塞 | AC-1 | — | 等待样例 |\n"
+            "| T4 | 旧方案 | 取消 | — | — | 【交接】废弃 |"))
+        path = self.design_root / "mail" / "tasks.md"
+        before = path.read_bytes()
+        result = self.run_board(self.project, "--next", "mail")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        tasks, evidence = result.stdout.split("历史交接")
+        self.assertIn("阻塞 T3", tasks)
+        self.assertNotIn("完成 T1", tasks)
+        self.assertIn("tasks.md:3  完成 T1", evidence)
+        self.assertIn("预览通过，正式对账待验", evidence)
+        self.assertNotIn("旧回执", result.stdout)
+        self.assertNotIn("废弃", result.stdout)
+        for args in [("--next",), ("--open", "mail")]:
+            self.assertNotIn("预览上线", self.run_board(self.project, *args).stdout)
+        self.assertEqual(before, path.read_bytes())
+        path.write_text(before.decode().replace("【交接】", ""), encoding="utf-8")
+        self.assertNotIn("预览上线", self.run_board(self.project, "--next", "mail").stdout)
+
+    def test_closed_legacy_tasks_show_one_record_without_claiming_acceptance(self):
+        self.add_design("report", rows=(
+            "| T1 | 初版 | 完成 | AC-1 | 旧结果 | 已过期 |\n"
+            "| T3 | 预览 | 完成 | AC-1 | 模拟通过 | 正式验收待补 |\n"
+            "| T4 | 取消项 | 取消 | — | — | — |"))
+        output = self.run_board(self.project, "--next", "report").stdout
+        self.assertIn("表中最后一条完成记录", output)
+        self.assertIn("正式验收待补", output)
+        self.assertNotIn("已过期", output)
+        self.assertIn("暂无候选", output)
+
+    def test_handoff_is_bounded_with_explicit_overflow(self):
+        self.add_design("large", rows="\n".join(
+            f"| T{i} | 验证 | 完成 | AC-1 | 结果 | 【交接】范围{i} |" for i in range(1, 8)))
+        output = self.run_board(self.project, "--next", "large").stdout
+        self.assertEqual(output.count("【交接】范围"), 3)
+        self.assertIn("另有 4 项", output)
+        self.assertIn("范围7", output)
+        self.assertNotIn("范围1", output)
+
+    def test_handoff_marker_alone_is_not_evidence_or_a_recovery_condition(self):
+        self.add_design("invalid", rows=(
+            "| T1 | 预览 | 完成 | AC-1 | 编译通过 | 【交接】 — |\n"
+            "| T2 | 复核 | 阻塞 | AC-1 | — | 【交接】 |"))
+        result = self.run_board(self.project, "--next", "invalid")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("完成时须记录", result.stderr)
+        self.assertIn("阻塞时须记录", result.stderr)
+
     def test_next_project_samples_across_requirements_and_reports_missing_tasks(self):
         self.add_design("a", rows="\n".join(
             f"| T{i} | 项目{i} | 进行中 | — | — | — |" for i in range(1, 15)))

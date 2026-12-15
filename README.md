@@ -70,7 +70,11 @@ python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --doctor
 
 一份设计默认用小节组织。有多个实施增量时拆任务。局部契约或取舍需要单独维护时，把细节移到专题页，从原 `design.md` 链接。专题共用一份验收与任务记录。能够独立交付和维护的业务能力可拆为关联需求。并行变更合并前核对预期、任务引用、编号和生效条件。见 [需求演进与索引](skills/relay-change/references/requirement-lifecycle.md)。
 
-每个需求目录配一份 [任务看板](skills/relay-change/assets/tasks.md)，按增量记录计划、实际改动和证据。总看板先列状态计数和全部阻塞，再按需求轮流展示最多五项进行中任务。无人开工时展示待办。展开索引查看各需求、已完成增量和依赖。项目目标和待决定事项可写在生成区上方。升级后用 `--write` 刷新一次，核对差异后运行 `--check`。
+老项目沿用人工设计、已有工单和团队编号。先核对目标版本和实际行为，外部设计引用原章节，只补本次差异。无需迁移历史文档。详见[复用已有记录](skills/relay-change/references/requirement-lifecycle.md#复用已有记录)。
+
+缺少任务入口且需交接或分批验收时，可用[任务模板](skills/relay-change/assets/tasks.md)。同一增量更新原行，完成后保留证据。指定需求的 `--next` 可从完成行带出以 `【交接】` 开头的证据，最多三项。未验工作仍保留活跃任务。详见[任务生命周期](skills/relay-change/references/requirement-lifecycle.md#任务生命周期)。
+
+总看板先列状态计数和全部阻塞，再按需求轮流展示最多五项进行中任务。无人开工时展示待办。展开索引查看各需求、已完成增量和依赖。项目目标和待决定事项可写在生成区上方。升级后用 `--write` 刷新一次，核对差异后运行 `--check`。
 
 采用本模板的项目可用 [看板工具](skills/relay-change/scripts/requirements.py) 刷新或检查 `docs/design/README.md`。例如把 Skill 放进目标仓库的 `.agents/skills/` 后，从目标仓库根目录执行以下命令。辅助脚本使用 Python 3.9 或更新版本。
 

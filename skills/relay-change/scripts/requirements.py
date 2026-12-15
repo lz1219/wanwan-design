@@ -25,6 +25,8 @@ BOARD_END = "<!-- /ai-workflow:board -->"
 BOARD_SOURCE = "由各需求的 `design.md` 和 `tasks.md` 生成。"
 BOARD_HEADER = "| 需求 | 当前任务 | 已完成增量 | 前置需求 | 演进自 | 相关 |"
 ACTIVE_LIMIT = 5
+HANDOFF_MARK = "【交接】"
+HANDOFF_LIMIT = 3
 SEARCH_LIMIT = 8
 
 
@@ -196,9 +198,10 @@ def read_tasks(path, acceptance_ids):
         unknown = references - malformed - acceptance_ids
         if unknown:
             report(index, f"{task_id} 引用了未知验收项：{'、'.join(sorted(unknown))}。请核对 design.md 中的已定义编号")
-        if status == "完成" and (result in EMPTY_CELLS or evidence in EMPTY_CELLS):
+        evidence_text = evidence.removeprefix(HANDOFF_MARK).strip()
+        if status == "完成" and (result in EMPTY_CELLS or evidence_text in EMPTY_CELLS):
             report(index, f"{task_id} 完成时须记录实际内容和证据")
-        if status == "阻塞" and evidence in EMPTY_CELLS:
+        if status == "阻塞" and evidence_text in EMPTY_CELLS:
             report(index, f"{task_id} 阻塞时须记录原因或恢复条件")
         tasks.append({
             "line": index + 1,
@@ -500,6 +503,26 @@ def sample_tasks(designs, status):
     return sample
 
 
+def handoff_lines(name, tasks):
+    """Keep the original task as the only source of historical evidence."""
+    completed = [t for t in tasks if t["status"] == "完成"]
+    marked = [t for t in completed if t["evidence"].startswith(HANDOFF_MARK)]
+    if marked:
+        selected = marked[-HANDOFF_LIMIT:]
+        label = "按表序展示标记项"
+    elif completed and all(t["status"] in ("完成", "取消") for t in tasks):
+        selected = completed[-1:]
+        label = "表中最后一条完成记录"
+    else:
+        return []
+    lines = [f"历史交接（{label}，不代表当前验收通过）"]
+    for task in selected:
+        lines.append(f"docs/design/{name}/tasks.md:{task['line']}  {task_lines(task)}")
+    if len(marked) > len(selected):
+        lines.append(f"另有 {len(marked) - len(selected)} 项，请在原任务表查找 {HANDOFF_MARK}。")
+    return lines
+
+
 def next_tasks(designs, name):
     scope = {name: designs[name]} if name else designs
     lines = ["接手候选 · 先核对任务交接和前置条件，顺序不代表授权或发布优先级。"]
@@ -530,6 +553,8 @@ def next_tasks(designs, name):
             for parent in parents:
                 current = current_status(designs[parent]["tasks"])
                 lines.append(f"  核对 {key} 的前置 {parent}：{current}")
+    if name:
+        lines.extend(handoff_lines(name, designs[name]["tasks"] or []))
     return "\n".join(lines)
 
 
@@ -660,7 +685,7 @@ def main():
     mode.add_argument("--open", dest="unfinished", metavar="需求目录名", help="只读查看未完任务、行号与交接")
     mode.add_argument("--search", metavar="关键词", help="只读检索主设计、验收和任务，返回原行号")
     mode.add_argument("--impact", metavar="需求目录名", help="按已登记关系查下游复核范围")
-    mode.add_argument("--next", nargs="?", const="", metavar="需求目录名", help="只读查看接手候选、阻塞和前置")
+    mode.add_argument("--next", nargs="?", const="", metavar="需求目录名", help="只读查看接手候选、阻塞和前置，指定需求时附历史交接")
     mode.add_argument("--review", metavar="需求目录名", help="只读检查指定需求的验收覆盖，缺口输出提示")
     parser.add_argument("--base", metavar="Git版本", help="配合 --review 对比同一路径的验收条目与关联任务")
     args = parser.parse_args()
