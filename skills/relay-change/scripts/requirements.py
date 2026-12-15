@@ -1,7 +1,7 @@
 """Validate requirement relationships and tasks, then render the Markdown board."""
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict, deque
 from graphlib import CycleError, TopologicalSorter
 import json
 import os
@@ -292,13 +292,19 @@ def design_link(name, designs):
     return f"[{table_text(designs[name]['title'])}]({quote(name, safe='')}/design.md)"
 
 
-def task_summary(name, tasks):
+def current_status(tasks):
     if tasks is None:
-        return "待建任务", "—"
+        return "待建任务"
     counts = Counter(task["status"] for task in tasks)
-    current = "，".join(
+    return "，".join(
         f"{status} {counts[status]}" for status in ("进行中", "阻塞", "待办") if counts[status]
     ) or "暂无未完任务"
+
+
+def task_summary(name, tasks):
+    current = current_status(tasks)
+    if tasks is None:
+        return current, "—"
     task_link = f"[{current}]({quote(name, safe='')}/tasks.md)"
     completed = [task for task in reversed(tasks) if task["status"] == "完成"]
     results = [
@@ -403,6 +409,59 @@ def search_designs(root, query):
     return 0
 
 
+def impact(designs, name):
+    """Trace consumers breadth first. Neither provenance nor relatedness propagates."""
+    consumers = defaultdict(list)
+    for key, metadata in designs.items():
+        for parent in metadata["depends_on"]:
+            consumers[parent].append(key)
+    origin = designs[name]
+    lines = [f"{name} · 仅按已登记关系列出复核范围，实际影响需核对代码和契约。"]
+
+    def describe(label, key, via=""):
+        lines.append(f"{label}  docs/design/{key}/design.md  {designs[key]['title']}{via}")
+
+    queue = deque([name])
+    seen = {name}
+    downstream = []
+    while queue:
+        parent = queue.popleft()
+        for child in consumers[parent]:
+            if child in seen:
+                continue
+            seen.add(child)
+            queue.append(child)
+            downstream.append(child)
+    for child in downstream:
+        parents = designs[child]["depends_on"]
+        if name in parents:
+            describe("直接依赖", child)
+        else:
+            via = "、".join(k for k in parents if k in seen)
+            describe("间接依赖", child, f"（经 {via}）")
+    if len(seen) == 1:
+        lines.append("未登记下游依赖。")
+    for key in origin["depends_on"]:
+        describe("自身前置", key)
+    for key in origin["follows"]:
+        describe("演进自", key)
+    for key, metadata in designs.items():
+        if name in metadata["follows"]:
+            describe("后续演进", key)
+        if key in origin["related"] or name in metadata["related"]:
+            describe("关联", key)
+    return "\n".join(lines)
+
+
+def task_lines(task):
+    criteria = "、".join(sorted(task["acceptance"])) or "—"
+    lines = [f"{task['status']} {task['id']}  {task['plan']}（{criteria}）"]
+    for key, label in (("result", "实际完成"), ("evidence", "证据或交接")):
+        if task[key] not in EMPTY_CELLS:
+            lines.append(f"  {label}：{task[key]}")
+    return "\n".join(lines)
+
+
 def open_tasks(name, metadata):
     """Read-only console view. Keep original task IDs and source line numbers."""
     lines = [f"{metadata['title']} · docs/design/{name}/tasks.md"]
@@ -413,17 +472,13 @@ def open_tasks(name, metadata):
         for task in tasks:
             if task["status"] != status:
                 continue
-            criteria = "、".join(sorted(task["acceptance"])) or "—"
-            lines.append(f"L{task['line']}  {status} {task['id']}  {task['plan']}（{criteria}）")
-            for key, label in (("result", "实际完成"), ("evidence", "证据或交接")):
-                if task[key] not in EMPTY_CELLS:
-                    lines.append(f"  {label}：{task[key]}")
+            lines.append(f"L{task['line']}  {task_lines(task)}")
     if len(lines) == 1:
         lines.append("暂无未完任务。发布条件需另行核对。")
     return "\n".join(lines)
 
 
-def work_sample(designs, status):
+def sample_tasks(designs, status):
     """Take at most one task per requirement per round, in source order."""
     groups = []
     for name, metadata in designs.items():
@@ -435,10 +490,40 @@ def work_sample(designs, status):
         for name, tasks in groups:
             if offset >= len(tasks):
                 continue
-            sample.append(task_item(name, designs[name], tasks[offset]))
+            sample.append((name, tasks[offset]))
             if len(sample) == ACTIVE_LIMIT:
                 return sample
     return sample
+
+
+def next_tasks(designs, name):
+    scope = {name: designs[name]} if name else designs
+    lines = ["接手候选 · 先核对任务交接和前置条件，顺序不代表授权或发布优先级。"]
+    counts = Counter(t["status"] for d in scope.values() for t in d["tasks"] or [])
+    missing = [k for k, d in scope.items() if d["tasks"] is None]
+    if missing:
+        lines.append(f"待建任务 {len(missing)} 项（最多列五项）：{'、'.join(missing[:ACTIVE_LIMIT])}")
+    candidates = (sample_tasks(scope, "进行中") + sample_tasks(scope, "待办"))[:ACTIVE_LIMIT]
+    blocked = sample_tasks(scope, "阻塞")
+    shown = set()
+    for label, items, total in (
+        ("候选", candidates, counts["进行中"] + counts["待办"]),
+        ("阻塞", blocked, counts["阻塞"]),
+    ):
+        if not items:
+            lines.append(f"暂无{label}任务。")
+            continue
+        lines.append(f"{label}任务（{total}）")
+        for key, task in items:
+            lines.append(f"docs/design/{key}/tasks.md:{task['line']}  {task_lines(task)}")
+            if key not in shown:
+                shown.add(key)
+                for parent in designs[key]["depends_on"]:
+                    current = current_status(designs[parent]["tasks"])
+                    lines.append(f"  核对 {key} 的前置 {parent}：{current}")
+        if total > len(items):
+            lines.append(f"另有 {total - len(items)} 项{label}任务，按需求用 --open 查看。")
+    return "\n".join(lines)
 
 
 def task_item(name, metadata, task):
@@ -483,7 +568,7 @@ def render_board(designs, has_overview):
         rows.extend(["", "## 阻塞任务", "", *blockers])
     focus = "进行中" if counts["进行中"] else "待办"
     if counts[focus]:
-        sample = work_sample(designs, focus)
+        sample = [task_item(key, designs[key], task) for key, task in sample_tasks(designs, focus)]
         rows.extend(["", f"## {focus}（按需求轮流展示）", "", *sample])
         remaining = counts[focus] - len(sample)
         if remaining:
@@ -567,6 +652,8 @@ def main():
     mode.add_argument("--check", action="store_true", help="检查需求关系、任务记录和看板时效")
     mode.add_argument("--open", dest="unfinished", metavar="需求目录名", help="只读查看未完任务、行号与交接")
     mode.add_argument("--search", metavar="关键词", help="只读检索主设计、验收和任务，返回原行号")
+    mode.add_argument("--impact", metavar="需求目录名", help="按已登记关系查下游复核范围")
+    mode.add_argument("--next", nargs="?", const="", metavar="需求目录名", help="只读查看接手候选、阻塞和前置")
     mode.add_argument("--review", metavar="需求目录名", help="只读检查指定需求的验收覆盖，缺口输出提示")
     parser.add_argument("--base", metavar="Git版本", help="配合 --review 对比同一路径的验收条目与关联任务")
     args = parser.parse_args()
@@ -608,7 +695,17 @@ def main():
             if not warnings:
                 print(f"{args.review}: 验收项均已安排任务或验证；此检查不代表验收通过。")
             return 0
-        content = render_board(load_designs(root), (root.parent / "project.md").is_file())
+        designs = load_designs(root)
+        if args.impact is not None or args.next is not None:
+            if not designs:
+                raise ValueError(f"未找到需求：{root}")
+            target = args.impact if args.impact is not None else args.next
+            if (target or args.impact is not None) and target not in designs:
+                raise ValueError(f"未找到需求目录：{target}")
+            sys.stdout.reconfigure(encoding="utf-8")
+            print(impact(designs, target) if args.impact is not None else next_tasks(designs, target))
+            return 0
+        content = render_board(designs, (root.parent / "project.md").is_file())
         if args.write or args.check:
             original = board.read_bytes() if board.exists() else None
             updated = board_document(original, content)

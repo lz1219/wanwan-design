@@ -81,6 +81,8 @@ python .agents/skills/relay-change/scripts/requirements.py --check
 
 只记得业务关键词时，运行 `python .agents/skills/relay-change/scripts/requirements.py --search "预约退信"` 查找候选需求、验收和关联任务的原行号。已知目录后改用 `--open "Req-YYYYMMDD-需求名称"` 查看未完任务和交接。两者都只读当前文件，无需维护索引副本。已有手写需求索引时，在希望显示看板的位置选定[自动更新区域](skills/relay-change/references/requirement-lifecycle.md#看板与检查)，区域外继续由团队维护。
 
+准备变更公共契约时，用 `--impact "Req-YYYYMMDD-需求名称"` 反查已登记的直接和间接依赖，单独核对版本演进和普通关联。接手时用 `--next` 查看全项目候选和阻塞，追加需求目录名可缩小范围。候选中的待办仍可能有未满足的条件，需回到原任务核对。两种查询均为只读，详见[目录与关系](skills/relay-change/references/requirement-lifecycle.md#目录与关系)。
+
 评审指定需求时，可运行 `python .agents/skills/relay-change/scripts/requirements.py --review "Req-YYYYMMDD-需求名称"`。它检查「需求与验收」中的每条编号是否有关联任务或书面验证安排。覆盖缺口只输出提示，验收结果由实际验证和评审确认。
 
 修改已有需求时，追加 `--base <上次确认的提交>` 可对照工作区，逐条查看增删或改写的预期，以及引用它们的当前任务。例如 AC-1 从「缺月留空」改成「缺月填 0」后，评审者能看到上一轮已完成的 T1，决定需要重跑哪个导出样例。

@@ -196,6 +196,81 @@ class RequirementsTests(unittest.TestCase):
         self.assertIn("Req-bad", result.stderr)
         self.assertIn("不完整", result.stderr)
 
+    def add_design(self, name, metadata="", rows=None):
+        folder = self.design_root / name
+        folder.mkdir(parents=True)
+        (folder / "design.md").write_text(
+            f'---\ntitle: "{name}"\n{metadata}---\n## 需求与验收\n| AC-1 | 输入 | 预期 |\n',
+            encoding="utf-8")
+        if rows is not None:
+            (folder / "tasks.md").write_text(
+                "| 编号 | 计划任务 | 状态 | 验收项 | 实际完成内容 | 证据或交接 |\n"
+                "|---|---|---|---|---|---|\n" + rows, encoding="utf-8")
+
+    def test_impact_traces_diamond_once_without_expanding_related_or_versions(self):
+        self.add_design("core", 'related: ["audit"]\nfollows: ["old"]\ndepends_on: ["base"]\n')
+        for name in ("old", "audit", "base"):
+            self.add_design(name)
+        for name in ("mail", "site"):
+            self.add_design(name, 'depends_on: ["core"]\n')
+        self.add_design("digest", 'depends_on: ["mail", "site"]\n')
+        self.add_design("reports", 'depends_on: ["audit"]\n')
+        self.add_design("renew", 'follows: ["core"]\n')
+        self.add_design("team", 'related: ["core"]\n')
+        result = self.run_board(self.project, "--impact", "core")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for text in ("直接依赖", "间接依赖", "mail", "site", "前置", "base", "演进自",
+                     "old", "后续", "renew", "关联", "audit", "team"):
+            self.assertIn(text, result.stdout)
+        self.assertEqual(result.stdout.count("docs/design/digest/design.md"), 1)
+        self.assertNotIn("reports", result.stdout)
+        self.assertFalse(self.board.exists())
+
+    def test_next_preserves_blockers_and_upstream_context_without_global_veto(self):
+        self.add_design("base", rows="| T1 | 上游字段 | 阻塞 | AC-1 | — | 等待样本 |")
+        self.add_design("audit", rows="| T1 | 审计 | 进行中 | — | — | — |")
+        self.add_design("mail", 'depends_on: ["base"]\nrelated: ["audit"]\n',
+                        "| T1 | 联调 | 阻塞 | AC-1 | — | 等待上游字段 |\n"
+                        "| T2 | 上线 | 待办 | AC-1 | — | 等联调通过 |\n"
+                        "| T3 | 本地回放 | 进行中 | AC-1 | 模拟通过 | 复核退信 |\n"
+                        "| T4 | 历史 | 完成 | — | 旧实现 | 旧回执 |\n"
+                        "| T5 | 作废 | 取消 | — | — | — |")
+        result = self.run_board(self.project, "--next", "mail")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for text in ("base", "阻塞", "等待上游字段", "tasks.md:5", "AC-1", "复核退信",
+                     "模拟通过", "等联调通过"):
+            self.assertIn(text, result.stdout)
+        self.assertLess(result.stdout.index("本地回放"), result.stdout.index("上线"))
+        for text in ("审计", "旧回执", "作废"):
+            self.assertNotIn(text, result.stdout)
+        self.assertFalse(self.board.exists())
+
+    def test_next_project_samples_across_requirements_and_reports_missing_tasks(self):
+        self.add_design("a", rows="\n".join(
+            f"| T{i} | 项目{i} | 进行中 | — | — | — |" for i in range(1, 15)))
+        self.add_design("b", rows="| T1 | 另一需求 | 进行中 | — | — | — |")
+        self.add_design("c")
+        result = self.run_board(self.project, "--next")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("另一需求", result.stdout)
+        self.assertIn("待建任务", result.stdout)
+        self.assertNotIn("项目5", result.stdout)
+        self.assertIn("另有 10", result.stdout)
+        self.assertIn("待建任务", self.run_board(self.project, "--next", "c").stdout)
+
+    def test_relationship_queries_fail_closed_on_unknown_target_or_broken_graph(self):
+        self.add_design("a", rows="| T1 | 旧项 | 取消 | — | — | — |")
+        self.assertIn("暂无候选", self.run_board(self.project, "--next", "a").stdout)
+        for mode in ("--next", "--impact"):
+            self.assertEqual(self.run_board(self.project, mode, "../bad").returncode, 1)
+        self.add_design("b", 'depends_on: ["c"]\n')
+        self.add_design("c", 'depends_on: ["b"]\n')
+        for mode in ("--next", "--impact"):
+            result = self.run_board(self.project, mode, "a")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("循环", result.stderr)
+            self.assertFalse(result.stdout)
+
     def test_unknown_verification_reference_is_not_a_definition(self):
         requirement = self.create_requirement(
             '## 3. 实施、验证与发布\n| 验收项 | 验证方式 |\n|---|---|\n| AC-999 | test |\n')
