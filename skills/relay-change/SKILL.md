@@ -23,6 +23,8 @@ description: Turn informal feature requests and changes of direction into agreed
 
 已采用本模板的项目，先用 `python <本 Skill 目录>/scripts/requirements.py` 加相应参数缩小读取范围。契约变化用 `--impact <需求目录名>` 查直接、间接依赖和演进关系。接手用 `--next [需求目录名]` 看候选任务与阻塞。按原文核对具体依赖，区分可独立复验的工作和必须等待的部分。
 
+接手汇报逐项写「任务号 + 原状态 + 证据或条件」。仅原状态为「阻塞」时写阻塞原因。待办的等待条件照录，不能据此推断验证已执行或失败。需求级前置单列，能否独立复验须有该任务的依据。
+
 - **实施、续做或验收**。从项目首页定位目标。未知需求目录用 `--search "业务关键词"`，看该需求全部未完任务用 `--open <需求目录名>`。按行号核对原验收和当前改动，只带入本次目标及其依赖的任务。按 [小步实施与验收](references/implementation.md) 核对规范、实施并写回结果。发布判断依据本阶段验收条件，不能只看未完任务数。
 - **设计评审或演进**。按契约、数据、交互和恢复风险选择 [技术章节](references/design-sections.md)。拆页、跨版本变更和需求关系参照 [需求演进](references/requirement-lifecycle.md)。
 

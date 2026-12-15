@@ -231,15 +231,23 @@ class RequirementsTests(unittest.TestCase):
         self.add_design("audit", rows="| T1 | 审计 | 进行中 | — | — | — |")
         self.add_design("mail", 'depends_on: ["base"]\nrelated: ["audit"]\n',
                         "| T1 | 联调 | 阻塞 | AC-1 | — | 等待上游字段 |\n"
-                        "| T2 | 上线 | 待办 | AC-1 | — | 等联调通过 |\n"
+                        "| T2 | 上线 | 待办 | AC-1 | — | 等正式联调通过 |\n"
                         "| T3 | 本地回放 | 进行中 | AC-1 | 模拟通过 | 复核退信 |\n"
                         "| T4 | 历史 | 完成 | — | 旧实现 | 旧回执 |\n"
                         "| T5 | 作废 | 取消 | — | — | — |")
         result = self.run_board(self.project, "--next", "mail")
         self.assertEqual(result.returncode, 0, result.stderr)
         for text in ("base", "阻塞", "等待上游字段", "tasks.md:5", "AC-1", "复核退信",
-                     "模拟通过", "等联调通过"):
+                     "模拟通过"):
             self.assertIn(text, result.stdout)
+        tasks, prerequisites = result.stdout.split("需求级前置")
+        self.assertNotIn("base", tasks)
+        self.assertEqual(prerequisites.count("mail 的前置 base：阻塞 1"), 1)
+        candidates, blockers = tasks.split("阻塞任务（1）")
+        self.assertIn("待办 T2  上线（AC-1）\n  待办交接（未标阻塞）：等正式联调通过", candidates)
+        self.assertNotIn("上线", blockers)
+        self.assertIn("阻塞 T1  联调（AC-1）\n  阻塞原因或交接：等待上游字段", blockers)
+        self.assertNotIn("未通过", result.stdout)
         self.assertLess(result.stdout.index("本地回放"), result.stdout.index("上线"))
         for text in ("审计", "旧回执", "作废"):
             self.assertNotIn(text, result.stdout)

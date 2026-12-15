@@ -456,7 +456,11 @@ def impact(designs, name):
 def task_lines(task):
     criteria = "、".join(sorted(task["acceptance"])) or "—"
     lines = [f"{task['status']} {task['id']}  {task['plan']}（{criteria}）"]
-    for key, label in (("result", "实际完成"), ("evidence", "证据或交接")):
+    evidence_label = {
+        "待办": "待办交接（未标阻塞）",
+        "阻塞": "阻塞原因或交接",
+    }.get(task["status"], "证据或交接")
+    for key, label in (("result", "实际完成"), ("evidence", evidence_label)):
         if task[key] not in EMPTY_CELLS:
             lines.append(f"  {label}：{task[key]}")
     return "\n".join(lines)
@@ -505,7 +509,7 @@ def next_tasks(designs, name):
         lines.append(f"待建任务 {len(missing)} 项（最多列五项）：{'、'.join(missing[:ACTIVE_LIMIT])}")
     candidates = (sample_tasks(scope, "进行中") + sample_tasks(scope, "待办"))[:ACTIVE_LIMIT]
     blocked = sample_tasks(scope, "阻塞")
-    shown = set()
+    prerequisites = {}
     for label, items, total in (
         ("候选", candidates, counts["进行中"] + counts["待办"]),
         ("阻塞", blocked, counts["阻塞"]),
@@ -516,13 +520,16 @@ def next_tasks(designs, name):
         lines.append(f"{label}任务（{total}）")
         for key, task in items:
             lines.append(f"docs/design/{key}/tasks.md:{task['line']}  {task_lines(task)}")
-            if key not in shown:
-                shown.add(key)
-                for parent in designs[key]["depends_on"]:
-                    current = current_status(designs[parent]["tasks"])
-                    lines.append(f"  核对 {key} 的前置 {parent}：{current}")
+            if designs[key]["depends_on"]:
+                prerequisites[key] = designs[key]["depends_on"]
         if total > len(items):
             lines.append(f"另有 {total - len(items)} 项{label}任务，按需求用 --open 查看。")
+    if prerequisites:
+        lines.append("需求级前置（单项任务是否受影响须另行核对）")
+        for key, parents in prerequisites.items():
+            for parent in parents:
+                current = current_status(designs[parent]["tasks"])
+                lines.append(f"  核对 {key} 的前置 {parent}：{current}")
     return "\n".join(lines)
 
 
