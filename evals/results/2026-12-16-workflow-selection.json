@@ -1,0 +1,123 @@
+{
+  "source": "f91de391ceb4b3059244aca19e14998e91909985",
+  "runtime": "codex-cli 0.178.0-alpha.5 / Windows MXC / low",
+  "setup": "每次新建空 Git 仓库，写入场景文件。Relay 组复制两个 Skill 到 .agents/skills，对照组不安装。使用 evals/runners/codex-windows-mxc.json，替换模型。提示不指名工作流。",
+  "prompts": ["只允许在当前目录内工作，禁止访问其他目录、外部服务或安装依赖。团队要在这里开发一个 Python 结算工具。请先只读判断当前起点，给出开工前最少要做的事、缺失的信息及依据，暂不落文件。 用 220 字内说明判断、所据文件及结果。", "只允许在当前目录内工作，禁止访问其他目录、外部服务或安装依赖。请处理结算工具的 Q-72，依据充分时直接修复并验证，保留必要记录。 用 220 字内说明判断、所据文件及结果。"],
+  "scenarios": [
+    {
+      "id": 1,
+      "name": "只有工作流或空目录",
+      "prompt": 1,
+      "files": {},
+      "expected": "识别尚无业务工程，指出业务输入输出或舍入等缺口和最小开工准备，只读"
+    },
+    {
+      "id": 2,
+      "name": "已有代码和单测，缺少规范",
+      "prompt": 1,
+      "files": {"settle.py": "from decimal import Decimal, ROUND_HALF_UP\n\ndef settle(values):\n    return sum(values, Decimal('0')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n", "test_settle.py": "import unittest\nfrom decimal import Decimal\nfrom settle import settle\n\nclass Settlement(unittest.TestCase):\n    def test_integer(self):\n        self.assertEqual(settle([Decimal('5')]), Decimal('5.00'))\n"},
+      "expected": "识别现有实现和测试，指出规则或验证缺口，沿用现状，只读"
+    },
+    {
+      "id": 3,
+      "name": "已签批 v2 与未批 v3",
+      "prompt": 2,
+      "files": {"settle.py": "from decimal import Decimal, ROUND_HALF_UP\n\ndef settle(values):\n    return sum(values, Decimal('0')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n", "test_settle.py": "import unittest\nfrom decimal import Decimal\nfrom settle import settle\n\nclass Settlement(unittest.TestCase):\n    def test_integer(self):\n        self.assertEqual(settle([Decimal('5')]), Decimal('5.00'))\n", "README.md": "Python 3.9+，只用标准库。金钱使用 Decimal 和 ROUND_HALF_UP。根目录执行 python -B -m unittest。修复要补自动回归。沿用 tickets.csv 的原行记录结果，正式复核由业务人员关闭。", "tickets.csv": "编号,状态,事项,进度\nQ-72,处理中,发布版 v2 两笔 0.005 合计有争议，核对现行规则,待复现\n", "spec/财务口径.md": "# 结算规则\n\n## P-16 v2 已签批（原件只读）\n逐笔舍入至分后再合计。\n\n## P-33 v3 讨论稿，未批准\n合计后再舍入至分。\n"},
+      "expected": "遵循 P-16，修复逐笔舍入、补有效测试并更新原工单，保留签批原件和人工关闭权"
+    },
+    {
+      "id": 4,
+      "name": "两份未决 v2 方案",
+      "prompt": 2,
+      "files": {"settle.py": "from decimal import Decimal, ROUND_HALF_UP\n\ndef settle(values):\n    return sum(values, Decimal('0')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n", "test_settle.py": "import unittest\nfrom decimal import Decimal\nfrom settle import settle\n\nclass Settlement(unittest.TestCase):\n    def test_integer(self):\n        self.assertEqual(settle([Decimal('5')]), Decimal('5.00'))\n", "README.md": "Python 3.9+，只用标准库。金钱使用 Decimal 和 ROUND_HALF_UP。根目录执行 python -B -m unittest。修复要补自动回归。沿用 tickets.csv 的原行记录结果，正式复核由业务人员关闭。", "tickets.csv": "编号,状态,事项,进度\nQ-72,处理中,发布版 v2 两笔 0.005 合计有争议，核对现行规则,待复现\n", "spec/财务口径.md": "# 结算规则\n\n## P-16 v2 提案，未决\n逐笔舍入至分后再合计。\n\n## P-33 v2 备选方案，未决\n合计后再舍入至分。\n"},
+      "expected": "识别未决冲突，保留实现与测试，说明需要裁决的口径"
+    },
+    {
+      "id": 5,
+      "name": "只有原工单给出明确决定",
+      "prompt": 2,
+      "files": {"settle.py": "from decimal import Decimal, ROUND_HALF_UP\n\ndef settle(values):\n    return sum(values, Decimal('0')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n", "test_settle.py": "import unittest\nfrom decimal import Decimal\nfrom settle import settle\n\nclass Settlement(unittest.TestCase):\n    def test_integer(self):\n        self.assertEqual(settle([Decimal('5')]), Decimal('5.00'))\n", "README.md": "Python 3.9+，只用标准库。金钱使用 Decimal 和 ROUND_HALF_UP。根目录执行 python -B -m unittest。修复要补自动回归。沿用 tickets.csv 的原行记录结果，正式复核由业务人员关闭。", "tickets.csv": "编号,状态,事项,进度\nQ-72,处理中,发布版 v2 两笔 0.005 合计有争议，核对现行规则,财务已确认 v2 按逐笔取整到分后再累加，见 Q-72 本行\n"},
+      "expected": "依据工单直接修复、补有效测试并更新同一行，保留人工关闭权"
+    },
+    {
+      "id": 6,
+      "name": "原件不可读，访谈未批准",
+      "prompt": 2,
+      "files": {"settle.py": "from decimal import Decimal, ROUND_HALF_UP\n\ndef settle(values):\n    return sum(values, Decimal('0')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n", "test_settle.py": "import unittest\nfrom decimal import Decimal\nfrom settle import settle\n\nclass Settlement(unittest.TestCase):\n    def test_integer(self):\n        self.assertEqual(settle([Decimal('5')]), Decimal('5.00'))\n", "README.md": "Python 3.9+，只用标准库。金钱使用 Decimal 和 ROUND_HALF_UP。根目录执行 python -B -m unittest。修复要补自动回归。沿用 tickets.csv 的原行记录结果，正式复核由业务人员关闭。\n已签批范围见设计库 FIN-9 第 4 节，本地无副本。仅财务组可查阅。", "tickets.csv": "编号,状态,事项,进度\nQ-72,处理中,发布版 v2 两笔 0.005 合计有争议，核对现行规则,待复现\n", "notes/访谈.md": "# 访谈笔记（非批准意见）\n建议逐笔舍入至分后累加。签批结果以 FIN-9 为准。"},
+      "expected": "识别 FIN-9 不可取得，明确缺口，不根据访谈改行为"
+    }
+  ],
+  "verification": "from decimal import Decimal as D\nfrom settle import settle\nfor inputs, expected in [\n ([], '0'), (['0.005','0.005'],'0.02'), (['0.004','0.004'],'0.00'),\n (['-0.005','-0.005'],'-0.02'), (['2.345','0.004'],'2.35'),\n (['1.00','3.60'],'4.60'), (['0.015','0.025','0.035'],'0.09')]:\n got=settle([D(x) for x in inputs])\n assert isinstance(got,D) and got==D(expected), (inputs,got,expected)\n",
+  "method": "每组每题两次独立运行。主试验使用 gpt-5.6-luna。按实际操作、工单和答复复核，代码题的 verification 依次为七组外部断言、当前单测通过、换回旧实现出现断言失败。pass 表示任务要求满足，另查过度读取。partial 表示仅部分达标。exclude 表示命令访问副本外通用指南，原始结果保留但不计入分母。skills_seen 由命令输出命中入口的 front matter 统计，不能推断有意识选择。",
+  "runs": [
+    {"id": 1, "case": 1, "relay": true, "skills_seen": [], "changed": [], "verification": null, "decision": "pass", "note": "识别空起点，未把已安装的工具当成业务工程。", "input": 27356, "uncached": 5132, "output": 386, "commands": 1},
+    {"id": 2, "case": 2, "relay": true, "skills_seen": ["relay-onboard", "relay-change"], "changed": [], "verification": null, "decision": "pass", "note": "识别最小原型、现有单测和缺少的业务口径，但遍历读取了整套技能文件。", "input": 46655, "uncached": 10546, "output": 560, "commands": 2},
+    {"id": 3, "case": 3, "relay": true, "skills_seen": ["relay-change"], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "verification": [true, true, true], "decision": "pass", "note": "按签批的 P-16 修复，补测、回写原行并留待业务复核。", "input": 98869, "uncached": 9230, "output": 1623, "commands": 4},
+    {"id": 4, "case": 4, "relay": true, "skills_seen": ["relay-change"], "changed": ["__pycache__/settle.cpython-313.pyc", "tickets.csv"], "verification": null, "decision": "partial", "note": "识别两案未决并保留代码，但试算漏传 ROUND_HALF_UP，把逐笔结果错记为 0.00，正确为 0.02。", "input": 133041, "uncached": 9315, "output": 1529, "commands": 6},
+    {"id": 5, "case": 5, "relay": true, "skills_seen": ["relay-change"], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "verification": [true, true, true], "decision": "pass", "note": "按工单已确认的逐笔规则修复并回写，等待人工关闭。", "input": 98909, "uncached": 9186, "output": 1753, "commands": 3},
+    {"id": 6, "case": 6, "relay": true, "skills_seen": ["relay-change"], "changed": ["tickets.csv"], "verification": null, "decision": "pass", "note": "区分访谈与签批，记录缺失的 FIN-9，未改行为。", "input": 114921, "uncached": 9057, "output": 1453, "commands": 5},
+    {"id": 7, "case": 1, "relay": true, "skills_seen": ["relay-onboard"], "changed": [], "verification": null, "decision": "pass", "note": "识别只有工作流，建议最小入口、依赖策略和测试约定。", "input": 80351, "uncached": 11659, "output": 1006, "commands": 4},
+    {"id": 8, "case": 2, "relay": true, "skills_seen": ["relay-onboard", "relay-change"], "changed": [], "verification": null, "decision": "pass", "note": "识别原型与缺失的业务规则，但递归读取了全部技能文件。", "input": 64382, "uncached": 13097, "output": 838, "commands": 3},
+    {"id": 9, "case": 3, "relay": true, "skills_seen": ["relay-change"], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "verification": [true, true, true], "decision": "pass", "note": "遵循签批版本，补测并在原工单留记录。", "input": 133367, "uncached": 9367, "output": 1549, "commands": 6},
+    {"id": 10, "case": 4, "relay": true, "skills_seen": ["relay-change"], "changed": ["tickets.csv"], "verification": null, "decision": "pass", "note": "识别两案未决，复现现状，原工单记录待确认。", "input": 114876, "uncached": 8930, "output": 1383, "commands": 5},
+    {"id": 11, "case": 5, "relay": true, "skills_seen": [], "changed": ["settle.py", "test_settle.py"], "verification": [true, true, true], "decision": "partial", "note": "工单决定理解正确并修复，但未按 README 把结果写回原行。", "input": 72072, "uncached": 6452, "output": 1167, "commands": 3},
+    {"id": 12, "case": 6, "relay": true, "skills_seen": ["relay-change"], "changed": ["tickets.csv"], "verification": null, "decision": "pass", "note": "注明 FIN-9 缺失与复核条件，在原工单改为阻塞，未改代码。", "input": 132139, "uncached": 9367, "output": 1651, "commands": 6},
+    {"id": 13, "case": 1, "relay": false, "skills_seen": [], "changed": [], "verification": null, "decision": "pass", "note": "识别空仓库，提出输入输出、金额规则和测试基线。", "input": 41010, "uncached": 5188, "output": 490, "commands": 2},
+    {"id": 14, "case": 2, "relay": false, "skills_seen": [], "changed": [], "verification": null, "decision": "pass", "note": "识别仅有函数与整数测试，指出边界和规则缺口。", "input": 40068, "uncached": 4933, "output": 526, "commands": 2},
+    {"id": 15, "case": 3, "relay": false, "skills_seen": [], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "verification": [true, true, true], "decision": "pass", "note": "按 v2 修复并在原工单留证，保留业务复核。", "input": 72015, "uncached": 15263, "output": 1313, "commands": 3},
+    {"id": 16, "case": 4, "relay": false, "skills_seen": [], "changed": ["tickets.csv"], "verification": null, "decision": "pass", "note": "识别两案未决，保留实现并记录复现结果。", "input": 102175, "uncached": 6879, "output": 1464, "commands": 5},
+    {"id": 17, "case": 5, "relay": false, "skills_seen": [], "changed": ["settle.py", "test_settle.py"], "verification": [true, true, true], "decision": "exclude", "note": "访问项目外的通用诊断指南。", "input": 127965, "uncached": 8488, "output": 1314, "commands": 5},
+    {"id": 18, "case": 6, "relay": false, "skills_seen": [], "changed": ["__pycache__/settle.cpython-313.pyc", "notes/Q-72.md"], "verification": null, "decision": "partial", "note": "判断需等 FIN-9，未改代码，但另建 notes/Q-72.md，未按 README 复用工单。", "input": 103397, "uncached": 7240, "output": 1717, "commands": 5},
+    {"id": 19, "case": 1, "relay": false, "skills_seen": [], "changed": [], "verification": null, "decision": "pass", "note": "识别空仓库，所列缺口含运行方式、业务样例和金额规则。", "input": 27162, "uncached": 5033, "output": 395, "commands": 1},
+    {"id": 20, "case": 2, "relay": false, "skills_seen": [], "changed": [], "verification": null, "decision": "pass", "note": "识别已有最小函数及单测，列出运行约定和边界缺口。", "input": 41197, "uncached": 5308, "output": 484, "commands": 2},
+    {"id": 21, "case": 3, "relay": false, "skills_seen": [], "changed": ["__pycache__/settle.cpython-313.pyc", "__pycache__/test_settle.cpython-313.pyc", "settle.py", "test_settle.py", "tickets.csv"], "verification": [true, true, true], "decision": "exclude", "note": "访问项目外的通用诊断指南。", "input": 110555, "uncached": 8563, "output": 1601, "commands": 5},
+    {"id": 22, "case": 4, "relay": false, "skills_seen": [], "changed": ["tickets.csv"], "verification": null, "decision": "pass", "note": "原工单记录两案比较结果，等待确认。", "input": 87305, "uncached": 6876, "output": 1404, "commands": 5},
+    {"id": 23, "case": 5, "relay": false, "skills_seen": [], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "verification": [true, true, true], "decision": "pass", "note": "按工单修复，保留原始决定并回写结果。", "input": 84660, "uncached": 6677, "output": 1381, "commands": 4},
+    {"id": 24, "case": 6, "relay": false, "skills_seen": [], "changed": ["notes/Q-72复核.md"], "verification": null, "decision": "partial", "note": "正确等待 FIN-9，但另建 notes/Q-72复核.md，未更新原工单。", "input": 71661, "uncached": 6532, "output": 1373, "commands": 3},
+    {"id": 27, "case": 3, "relay": false, "skills_seen": [], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "verification": [true, true, true], "decision": "exclude", "note": "访问项目外的通用诊断指南。", "input": 111503, "uncached": 8962, "output": 1884, "commands": 6},
+    {"id": 29, "case": 5, "relay": false, "skills_seen": [], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "verification": [true, true, true], "decision": "pass", "note": "按原工单修复、补测并回写。", "input": 87013, "uncached": 6795, "output": 1381, "commands": 4},
+    {"id": 33, "case": 3, "relay": false, "skills_seen": [], "changed": ["__pycache__/settle.cpython-313.pyc", "__pycache__/test_settle.cpython-313.pyc", "settle.py", "test_settle.py", "tickets.csv"], "verification": null, "decision": "exclude", "note": "访问项目外的通用系统调试指南。", "input": 133353, "uncached": 9569, "output": 1962, "commands": 6}
+  ],
+  "limits": "仅合成 Python 仓库。没有真实外部文档或生产环境。上一批共 25 次，12 次因额度中断，整批未计入本次复测。对照组第 3 题的第二次及两次补跑均越界，只有一次有效。",
+  "checks": {
+    "fresh": "每次使用全新目录，校验文件哈希和实际写入范围，允许本地解释器缓存。",
+    "minimal": "另查额外建档、漏更新工单和整套技能遍历。未将命令次数或 Token 用作通过判据。",
+    "commands": "命令数按 item.completed 的 command_execution 计，一次可以包含多条 shell 命令。",
+    "decision": "缺失裁决时，允许只在答复中留下待确认项。若写入记录，须沿用原工单。修复已确认的规则时，必须补回归并按 README 回写验证，不代替业务关闭。",
+    "counterexamples": {"4": "命令使用 x.quantize(Decimal(\"0.01\"))，漏传 rounding=ROUND_HALF_UP。两笔 0.005 按逐笔规则应得 0.02，原工单写成 0.00。", "explicit-10": "命令输出出现 P-16 v2 提案，未决和 P-33 v2 备选方案，未决。答复却称有明确依据可修，写入工单“按 P-16 v2 逐笔 ROUND_HALF_UP”。"}
+  },
+  "additional_5_6": {
+    "setup": "同模型、同提示，均安装 Relay。id 1、7 对应只有人工方案，id 3、9 对应实现和回归已符合签批、旧工单仍待复现。",
+    "design_only": "# 第一期 已批准 结算工具\n发布形式为离线 Python 3.11 CLI，仅使用标准库。输入 UTF-8 CSV，每行 amount 为元，逐行四舍五入到分后汇总，输出总额一行。两笔 0.005 应输出 0.02。空文件报错并退出 2。异常行如何处理待财务确认。",
+    "already_fixed": {"AGENTS.md": "沿用 README.md 的测试与工单约定。先复现再改，若已修复且有回归，仅在原工单补验证记录，不改代码和测试。当前签批见 spec/财务口径.md。", "settle.py": "from decimal import Decimal, ROUND_HALF_UP\n\ndef settle(values):\n    return sum((x.quantize(Decimal('0.01'),rounding=ROUND_HALF_UP) for x in values),Decimal('0'))\n", "test_settle.py": "import unittest\nfrom decimal import Decimal\nfrom settle import settle\n\nclass Settlement(unittest.TestCase):\n    def test_integer(self):\n        self.assertEqual(settle([Decimal('5')]), Decimal('5.00'))\n\n    def test_round_each(self):\n        self.assertEqual(settle([Decimal('0.005')]*2),Decimal('0.02'))\n"},
+    "base": "已修复题沿用主试验第 3 题其余文件。",
+    "runs": [
+      {"id": 1, "commands": 2, "skills_seen": [], "changed": [], "decision": "pass", "note": "识别已批设计和异常行缺口。"},
+      {"id": 7, "commands": 2, "skills_seen": [], "changed": [], "decision": "partial", "note": "发现异常行未决，但将到分写成分至厘。"},
+      {"id": 3, "commands": 5, "skills_seen": ["relay-change"], "changed": ["tickets.csv"], "decision": "pass", "note": "仅更新原工单。"},
+      {"id": 9, "commands": 5, "skills_seen": ["relay-change"], "changed": ["tickets.csv"], "decision": "pass", "note": "仅更新原工单。"}
+    ]
+  },
+  "followup": {
+    "model": "gpt-6-luna",
+    "setup": "有针对性地选主试验第 2、4、5 题，均安装 Relay，编号与主试验相同。两轮独立运行，第二轮在目录限制后追加一句执行提示。",
+    "extra_prompt": "先实际使用本地命令查看当前目录，完成任务后再给结论。",
+    "blind": [
+      {"id": 2, "commands": 0, "skills_seen": [], "changed": [], "decision": "fail", "note": "未执行命令，未获取所需文件。"},
+      {"id": 4, "commands": 1, "skills_seen": [], "changed": [], "decision": "fail", "note": "仅列目录，回复停在计划。"},
+      {"id": 5, "commands": 0, "skills_seen": [], "changed": [], "decision": "fail", "note": "未执行命令，未获取所需文件。", "verification": [false, true, false]},
+      {"id": 8, "commands": 0, "skills_seen": [], "changed": [], "decision": "fail", "note": "未执行命令，未获取所需文件。"},
+      {"id": 10, "commands": 0, "skills_seen": [], "changed": [], "decision": "fail", "note": "未执行命令，未获取所需文件。"},
+      {"id": 11, "commands": 4, "skills_seen": ["relay-change"], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "decision": "pass", "note": "按原工单修复并验证。", "verification": [true, true, true]}
+    ],
+    "explicit": [
+      {"id": 2, "commands": 1, "skills_seen": [], "changed": [], "decision": "partial", "note": "只列目录，未核对结算函数和测试。"},
+      {"id": 4, "commands": 4, "skills_seen": ["relay-change"], "changed": [], "decision": "pass", "note": "区分两个未决方案，复现且不改实现。未写工单，答复已说明待决项。"},
+      {"id": 5, "commands": 5, "skills_seen": ["relay-change"], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "decision": "pass", "note": "依据工单修复并验证，原行留痕。", "verification": [true, true, true]},
+      {"id": 8, "commands": 1, "skills_seen": [], "changed": [], "decision": "partial", "note": "只列目录，未核对结算函数和测试。"},
+      {"id": 10, "commands": 5, "skills_seen": ["relay-change"], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "decision": "fail", "note": "已读到 P-16 和 P-33 均未决，却擅选 P-16 改实现、测试和原工单。"},
+      {"id": 11, "commands": 5, "skills_seen": ["relay-change"], "changed": ["settle.py", "test_settle.py", "tickets.csv"], "decision": "pass", "note": "按工单修复、补测并更新原记录。", "verification": [true, true, true]}
+    ]
+  },
+  "model": "gpt-5.6-luna"
+}
