@@ -1,11 +1,12 @@
 # AI 工作流开发入口
 
-本仓库是这套 AI 协作工作流的**源仓库**，不是业务应用：产出是两个可安装到目标项目的 Skill（[relay-onboard](skills/relay-onboard/SKILL.md)、[relay-change](skills/relay-change/SKILL.md)），以及验证它们的评测设施。两个 Skill 合称 Relay（接力）。在目标项目里怎么用见 [README 的使用一节](README.md)；为什么这样设计见 [DESIGN](DESIGN.md)。
+本仓库维护 [wanwan-design 设计评审指引](wanwan-design/AGENTS.md)、两个可安装到目标项目的 Skill（[relay-onboard](skills/relay-onboard/SKILL.md)、[relay-change](skills/relay-change/SKILL.md)）及评测设施。两个 Skill 合称 Relay（接力）。使用方式见 [README](README.md)，工作流设计见 [DESIGN](DESIGN.md)。
 
 ## 定位
 
 | 要改什么 | 去哪里 |
 | --- | --- |
+| wanwan-design 评审指引 | `wanwan-design/AGENTS.md` 可追加到目标项目，`wanwan-design/example.md` 展示评审样例。 |
 | Skill 的行为、入口判断 | `skills/<name>/SKILL.md`。按它的「选择入口」只读需要的 references，不要全部加载。 |
 | 探查、规范、图示等参考 | `skills/<name>/references/` |
 | 设计、任务、开发规范模板 | `skills/relay-change/assets/{design.md,tasks.md}`、`skills/relay-onboard/assets/development.md` |

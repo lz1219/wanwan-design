@@ -1,4 +1,16 @@
-# Relay：AI 项目接入与需求设计
+# wanwan-design
+
+让 AI 读懂项目，画清变更。**v0.1.0** 提供一段可直接追加到项目 `AGENTS.md` 的设计评审指引。
+
+## 快速开始
+
+1. 把 [wanwan-design 指引](wanwan-design/AGENTS.md) 的整段内容追加到目标项目根目录的 `AGENTS.md`，保留原有指令。没有该文件时，可直接复制为项目的 `AGENTS.md`。
+2. 在目标项目开启一次新会话，给出需求或工单，例如「请评审这次发货变更，先只读核对，告诉我哪些事要决定」。
+3. 看回复是否引用了适用的业务依据、核对了当前实现，并用图和可验收的例子说明关键变化。已有可用资料继续沿用。
+
+指引可单独使用。查看[发货评审样例](wanwan-design/example.md)了解实际输出。移除时只删自己追加的小节。
+
+## Relay 工作流
 
 这个项目帮助开发者与 AI 一起设计软件，把讨论中确认的规则、理由和适用条件留在仓库。下一次改需求时，人可以找到原决定并修订它；换一个 AI 写代码时，它也能找到本项目的开发规范和上次做到哪里。
 
@@ -35,7 +47,7 @@ python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --doctor
 | Codex | `~/.agents/skills/` | `.agents/skills/` |
 | Claude Code | `~/.claude/skills/` | `.claude/skills/` |
 
-在目标工作区调用 `relay-onboard`，例如：
+以下是从目标工作区调用 `relay-onboard` 的几个示例。
 
 - “用 relay-onboard 在当前空目录创建一个 Spring 后端，使用 Maven。”
 - “用 relay-onboard 创建一个 Spring 后端，参考旁边的订单项目的模块组织和测试写法。”
