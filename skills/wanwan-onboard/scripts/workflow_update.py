@@ -22,7 +22,10 @@ import tempfile
 MANIFEST = ".ai-workflow.json"
 JOURNAL = ".ai-workflow-transaction.json"
 ENTRY_MARKER = "<!-- ai-workflow -->"
-LEGACY_NAMES = {"project-onboard": "relay-onboard", "change-design": "relay-change"}
+LEGACY_NAMES = {
+    "project-onboard": "wanwan-onboard", "change-design": "wanwan-change",
+    "relay-onboard": "wanwan-onboard", "relay-change": "wanwan-change",
+}
 LAYER_PREFIX = {
     "overlay": ".ai-workflow/overlays/",
     "preset": ".ai-workflow/presets/",
@@ -359,12 +362,12 @@ def install(project, source, revision, manifest, before_manifest, args):
         manifest["skills"][name] = {"target": target, "revision": revision,
                                      "files": {path: digest(data) for path, data in files.items()}}
         # These are workflow smoke checks, never a claim of business acceptance.
-        smoke = {"relay-change": "requirements.py", "relay-onboard": "maven_preflight.py"}.get(name)
+        smoke = {"wanwan-change": "requirements.py", "wanwan-onboard": "maven_preflight.py"}.get(name)
         if smoke and f"scripts/{smoke}" in files:
             check = {"cwd": ".", "argv": ["{python}", "-B", target + "/scripts/" + smoke, "--help"], "timeout": 120}
             if check not in manifest["checks"]:
                 manifest["checks"].append(check)
-        if name == "relay-change":
+        if name == "wanwan-change":
             board = file_bytes(safe_path(project, "docs/design/README.md")) or b""
             if "由各需求的 `design.md` 和 `tasks.md` 生成。".encode() in board:
                 manifest["checks"].append({"cwd": ".", "argv": ["{python}", "-B", target + "/scripts/requirements.py", "--check"], "timeout": 120})
@@ -379,7 +382,7 @@ def install(project, source, revision, manifest, before_manifest, args):
             continue
         body = ("\n" + ENTRY_MARKER + "\n## AI 工作流\n\n"
                 "安装位置、源版本与检查命令见 `.ai-workflow.json`。按任务需要读取其中登记的 Skill。\n"
-                "局部修复保留简短计划和验证记录；若清单启用 relay-change，需要独立设计时读取其约定。\n"
+                "局部修复保留简短计划和验证记录；若清单启用 wanwan-change，需要独立设计时读取其约定。\n"
                 "收到“检查工作流”或“更新工作流”时，从登记上游的独立副本使用 workflow_update.py，\n"
                 "先运行 --doctor；更新先预览确定提交，确认无冲突后按已授权范围应用并验证。\n"
                 "<!-- /ai-workflow -->\n") if relative == "AGENTS.md" else "\n" + ENTRY_MARKER + "\n@AGENTS.md\n<!-- /ai-workflow -->\n"
@@ -704,8 +707,9 @@ def run(args):
     legacy = sorted(name for name in manifest["skills"] if name in LEGACY_NAMES)
     if legacy:
         raise ValueError(
-            "Legacy skill names need migration: install relay-onboard and relay-change, "
-            "then run --remove " + " ".join(legacy)
+            "Legacy skill names need migration: --install "
+            + " ".join(sorted({LEGACY_NAMES[name] for name in legacy}))
+            + ", migrate customizations and references, then run --remove " + " ".join(legacy)
         )
     if not manifest["skills"]:
         raise ValueError("No registered skills; register the exact installed baseline first")

@@ -8,12 +8,12 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "skills/relay-onboard/scripts/trigger_eval.py"
+SCRIPT = ROOT / "tools/trigger_eval.py"
 DATASET = ROOT / "evals/trigger_cases.jsonl"
 
 CASES = [
-    {"utterance": "接入这个仓库", "expected": "relay-onboard"},
-    {"utterance": "评审判定设计", "expected": "relay-change"},
+    {"utterance": "接入这个仓库", "expected": "wanwan-onboard"},
+    {"utterance": "评审判定设计", "expected": "wanwan-change"},
     {"utterance": "解释这段代码", "expected": None},
 ]
 
@@ -53,27 +53,27 @@ class TriggerEvalTests(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertTrue(report["ok"])
         self.assertEqual(report["misrouted"], [])
-        self.assertEqual(report["labels"]["relay-onboard"]["precision"], 1.0)
+        self.assertEqual(report["labels"]["wanwan-onboard"]["precision"], 1.0)
         self.assertEqual(report["labels"]["（不触发）"]["recall"], 1.0)
 
     def test_false_positive_fails_precision_threshold(self):
         cases = self.write("cases.jsonl", CASES)
         predictions = self.write("broad.jsonl", [
-            {"utterance": "接入这个仓库", "predicted": "relay-onboard"},
-            {"utterance": "评审判定设计", "predicted": "relay-change"},
-            {"utterance": "解释这段代码", "predicted": "relay-change"},
+            {"utterance": "接入这个仓库", "predicted": "wanwan-onboard"},
+            {"utterance": "评审判定设计", "predicted": "wanwan-change"},
+            {"utterance": "解释这段代码", "predicted": "wanwan-change"},
         ])
         result = self.run_eval(cases, predictions, "--json", "--min-precision", "0.9")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         report = json.loads(result.stdout)
         self.assertFalse(report["ok"])
-        self.assertLess(report["labels"]["relay-change"]["precision"], 1.0)
-        self.assertEqual(report["misrouted"][0]["predicted"], "relay-change")
+        self.assertLess(report["labels"]["wanwan-change"]["precision"], 1.0)
+        self.assertEqual(report["misrouted"][0]["predicted"], "wanwan-change")
 
     def test_missing_prediction_is_an_input_error(self):
         cases = self.write("cases.jsonl", CASES)
         predictions = self.write("partial.jsonl", [
-            {"utterance": "接入这个仓库", "predicted": "relay-onboard"},
+            {"utterance": "接入这个仓库", "predicted": "wanwan-onboard"},
         ])
         result = self.run_eval(cases, predictions)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
@@ -114,8 +114,8 @@ class TriggerEvalTests(unittest.TestCase):
         self.assertIn(result.returncode, (0, 1), result.stdout + result.stderr)
         report = json.loads(result.stdout)
         self.assertEqual(report["cases"], 28)
-        self.assertEqual(set(report["labels"]), {"relay-change", "relay-onboard", "（不触发）"})
-        self.assertGreater(report["labels"]["relay-change"]["recall"], 0.5)
+        self.assertEqual(set(report["labels"]), {"wanwan-change", "wanwan-onboard", "（不触发）"})
+        self.assertGreater(report["labels"]["wanwan-change"]["recall"], 0.5)
 
     def test_predict_command_generates_predictions_and_scores_them(self):
         cases = self.write("cases.jsonl", CASES)
@@ -123,8 +123,8 @@ class TriggerEvalTests(unittest.TestCase):
         router.write_text(
             "import sys\n"
             "text = sys.argv[1]\n"
-            "print('relay-onboard' if '接入' in text else "
-            "'relay-change' if '设计' in text else 'none')\n",
+            "print('wanwan-onboard' if '接入' in text else "
+            "'wanwan-change' if '设计' in text else 'none')\n",
             encoding="utf-8",
         )
         output = self.root / "predictions.jsonl"
@@ -142,7 +142,7 @@ class TriggerEvalTests(unittest.TestCase):
         self.assertTrue(json.loads(result.stdout)["ok"])
         records = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
         self.assertEqual({record["predicted"] for record in records},
-                         {"relay-onboard", "relay-change", None})
+                         {"wanwan-onboard", "wanwan-change", None})
 
 
 if __name__ == "__main__":

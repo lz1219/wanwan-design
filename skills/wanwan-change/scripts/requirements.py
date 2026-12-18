@@ -730,7 +730,11 @@ def main():
         designs = load_designs(root)
         if args.impact is not None or args.next is not None:
             if not designs:
-                raise ValueError(f"未找到需求：{root}")
+                raise ValueError(
+                    f"未找到需求：{root} 下没有可查询的需求。请核对项目根目录。\n"
+                    "沿用原工单的项目可直接查工单。启用看板时，在 docs/design/<需求目录>/ "
+                    "填写 design.md 和 tasks.md，再运行 --write。"
+                )
             target = args.impact if args.impact is not None else args.next
             if (target or args.impact is not None) and target not in designs:
                 raise ValueError(f"未找到需求目录：{target}")

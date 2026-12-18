@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills/relay-onboard/scripts/workflow_update.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/wanwan-onboard/scripts/workflow_update.py"
 spec = importlib.util.spec_from_file_location("workflow_update", SCRIPT)
 updater = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(updater)
@@ -441,15 +441,29 @@ class WorkflowUpdateTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
 
     def test_install_maps_legacy_name_to_current_skill(self):
-        legacy = self.source / "skills/relay-onboard"
+        legacy = self.source / "skills/wanwan-onboard"
         legacy.mkdir()
-        (legacy / "SKILL.md").write_text("---\nname: relay-onboard\n---\nv1\n", encoding="utf-8")
+        (legacy / "SKILL.md").write_text("---\nname: wanwan-onboard\n---\nv1\n", encoding="utf-8")
         self.commit()
         result = self.run_update("--install", "project-onboard")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((self.project / ".agents/skills/relay-onboard/SKILL.md").is_file())
-        self.assertIn("relay-onboard", self.manifest()["skills"])
+        self.assertTrue((self.project / ".agents/skills/wanwan-onboard/SKILL.md").is_file())
+        self.assertIn("wanwan-onboard", self.manifest()["skills"])
         self.assertNotIn("project-onboard", self.manifest()["skills"])
+
+    def test_relay_aliases_install_wanwan_skills_and_reject_duplicates(self):
+        for name in ("wanwan-onboard", "wanwan-change"):
+            folder = self.source / "skills" / name
+            folder.mkdir()
+            (folder / "SKILL.md").write_text(f"---\nname: {name}\n---\nv1\n", encoding="utf-8")
+        self.commit()
+        before = self.snapshot()
+        duplicate = self.run_update("--install", "relay-change", "wanwan-change")
+        self.assertIn("map to the same skill", duplicate.stderr)
+        self.assertEqual(before, self.snapshot())
+        result = self.run_update("--install", "relay-onboard", "relay-change")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(self.manifest()["skills"]), {"example", "wanwan-onboard", "wanwan-change"})
 
     def test_update_refuses_legacy_manifest_until_migrated(self):
         moved = self.project / ".agents/skills/project-onboard"

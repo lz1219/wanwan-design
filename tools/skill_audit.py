@@ -147,9 +147,7 @@ def scan(skill, max_entry_tokens):
 
 
 def main():
-    default = Path(__file__).resolve().parents[2]
-    if default.name != "skills":
-        default = Path.cwd() / "skills"
+    default = Path(__file__).resolve().parents[1] / "skills"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skills", type=Path, default=default, help="包含 <名称>/SKILL.md 的目录")
     parser.add_argument("--max-entry-tokens", type=int, default=3000, help="SKILL.md 入口 token 上限")

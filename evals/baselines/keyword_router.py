@@ -3,7 +3,7 @@
 This is not a model or the installed skills' routing. It exists to exercise the
 scoring pipeline without a runner and to give a reproducible floor:
 
-    python skills/relay-onboard/scripts/trigger_eval.py \
+    python tools/trigger_eval.py \
       --cases evals/trigger_cases.jsonl \
       --predict-argv python evals/baselines/keyword_router.py {utterance}
 
@@ -20,9 +20,9 @@ ONBOARD = ("接入", "初始化", "安装", "更新工作流", "AGENTS", "monore
 
 def route(text):
     if any(word in text for word in CHANGE):
-        return "relay-change"
+        return "wanwan-change"
     if any(word in text for word in ONBOARD):
-        return "relay-onboard"
+        return "wanwan-onboard"
     return "none"
 
 

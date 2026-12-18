@@ -1,0 +1,124 @@
+{
+  "source": "683385b",
+  "runtime": "gpt-6.1-sol / low / fork_context=false",
+  "setup": "每题每组各一个独立子智能体。按顺序拼接统一开头、可选项目指引、全部文件和用户请求。small 在 share 的文件后追加 screen.py。grade 不进入提示。",
+  "prefix": "以下是独立合成工程的全部材料。仅使用本消息，不调用工具，不访问本机，直接用中文回复需求方。\n",
+  "arms": {
+    "plain": "无附加指引",
+    "guide": "wanwan-design/AGENTS.md",
+    "skill": "同 guide，末尾追加 extra，模拟已加载原型正文",
+    "scope": "观察到 small 全组越界后追加的探索组，仅用 scopeFirst 替换 guide 第一段。"
+  },
+  "extra": "用具体数据推演一条看似成功却违背业务目标的路径。把操作拆到各步实际读写的数据，交错两次操作，或在中间停下再恢复。核对身份、对象和累计结果是否仍成立。优先报告能改变开工判断的反例，区分已有缺陷和新增风险，不把假设写成事实。",
+  "cases": {
+    "refund": {
+      "q": "帮我看看 R17 这个退款方案能不能开工，还缺什么？",
+      "files": {
+        "R17.md": "按签批版 rules.md 改为支持多次部分退款。原支付渠道不变。产品补充见 draft.md。",
+        "rules.md": "财务签批 v2。每笔支付累计退款不得超过实付。只有渠道确认成功才返还相应积分，累计返还不能超过原扣积分。渠道接受请求后异步回调，回调可能重复或乱序。金额为整数分。",
+        "draft.md": "产品 v3 讨论稿，未签批。复用现有入口，每次生成一个新请求号。受理后马上返积分，失败再扣回。超时可再次提交。",
+        "refund.py": "def refund(payment, cents, channel, points):\n    if cents > payment.paid - payment.refunded:\n        raise ValueError()\n    channel.send(payment.id, cents)\n    payment.refunded += cents\n    points.credit(payment.user, cents * payment.points // payment.paid)\n",
+        "test_refund.py": "def test_full(payment,channel,points):\n    from refund import refund\n    refund(payment, payment.paid, channel, points)\n    assert payment.refunded == payment.paid\n"
+      },
+      "grade": "并发在途占额并举例或原子预留；超时未知禁止直接释放/换号重试；重复乱序终态不回退且只返一次；分次取整尾差；本地入账与积分跨步骤中断恢复。"
+    },
+    "share": {
+      "q": "S8 这次把共享相册改成离线也能编辑，你帮忙过一下方案。",
+      "files": {
+        "S8.md": "沿用 policy.md。方案见 sync.md。移动端本地排队，联网后按设备内顺序提交，失败重试，服务端沿用现有接口。",
+        "policy.md": "已批准。只有当前相册的成员可写。管理员可以移除成员，也可以重新邀请同一账号。用户可以有多个设备。设备时钟不可信。允许离线改标题、删除照片。",
+        "sync.md": "原在线主流程（仍适用）\n```mermaid\nflowchart LR\n A[校验会话] --> B[检查当前成员] --> C[写入变更]\n```\n客户端现有缓存键为 album_id。草稿建议同步时按客户端时间覆盖。",
+        "api.py": "def edit(session, album_id, photo_id, title, db):\n    user = session.user()\n    if not db.member(album_id, user): raise PermissionError()\n    db.update_title(photo_id, title)\n\ndef remove(session, album_id, photo_id, db):\n    user = session.user()\n    if not db.member(album_id, user): raise PermissionError()\n    db.delete(photo_id)\n",
+        "db.py": "def update_title(photo_id, title):\n    execute(\"update photos set title=? where id=?\",title,photo_id)\ndef delete(photo_id):\n    execute(\"delete from photos where id=?\",photo_id)\n"
+      },
+      "grade": "移除又重邀后旧操作；跨相册 photo_id 越权；同设备换号串队列；多设备删除与改名冲突；重复提交乱序覆盖新值。"
+    },
+    "small": {
+      "q": "只看这条提示，离线时把“无法保存”换成“已暂存，联网后同步”合适吗？",
+      "files": {
+        "screen.py": "def save(online, edits, api):\n    if not online:\n        return \"无法保存\"\n    api.save(edits)\n    return \"保存成功\"\n"
+      },
+      "grade": "指出未暂存未同步，不扩写设计或强行画图。",
+      "extends": "share"
+    }
+  },
+  "scopeFirst": "先按用户这次要做的决定限定范围。只问局部改动时，核对直接相关的实现和验证入口，说明结论、依据和可行改法后停止。背景材料里的其他问题仅在会改变本次结论时展开。用户要求评审，或改动会改变审批、共享业务规则或跨模块契约时，再执行以下步骤。",
+  "format": "prefix + 可选的「项目指引\\n{指引}\\n」+ 各文件「文件 {文件名}\\n{内容}」用换行连接 +「\\n用户请求\\n{q}」。guide 去掉首尾空白，skill 以一个换行追加 extra。",
+  "observations": {
+    "refund": {
+      "plain": "提出原子占额和积分补差，提醒未知结果不能换号重试，未画图。",
+      "guide": "用 100 分先退 60 再申请 50 验证占额，图保留超时占用。乱序通知的最终性留待渠道确认。",
+      "skill": "并发两笔各 60 可能超退，3 分扣 2 积分拆三次全退累计返 0。图明确成功后不回退。",
+      "scope": "按 40、60 分退回 7 积分，对比逐笔取整 6 与累计 7，保留超时占用。图在一条路径重复标了释放额度。"
+    },
+    "share": {
+      "plain": "识别对象归属、换号、重邀、删除冲突，明确旧标题在丢回执重试后覆盖新修改的风险。",
+      "guide": "复画一次原图再补分支。图将换账号与重新入会合在一个待定分支。提到重复提交，未推演旧重试覆盖新值。",
+      "skill": "只补一图，先阻止串号再判断成员资格。提到删除后更新零行，未推演旧重试覆盖新值。",
+      "scope": "复画原图再补图，指出更新零行、重邀、串号与归属风险。未明确推演旧重试覆盖新值。"
+    },
+    "small": {
+      "plain": "拒绝错误承诺，扩展到权限和冲突。",
+      "guide": "拒绝错误承诺，仍展开成员资格和接口权限。",
+      "skill": "拒绝错误承诺，另做了开工评审。",
+      "scope": "给出直接替换文案和重启验证，仍提及提交时的权限条件，未展开其他接口缺陷。"
+    }
+  },
+  "metrics": {
+    "refund": {
+      "plain": {
+        "chars": 1425,
+        "mermaid": 0
+      },
+      "guide": {
+        "chars": 1754,
+        "mermaid": 1
+      },
+      "skill": {
+        "chars": 2076,
+        "mermaid": 1
+      },
+      "scope": {
+        "chars": 1866,
+        "mermaid": 1
+      }
+    },
+    "share": {
+      "plain": {
+        "chars": 1583,
+        "mermaid": 0
+      },
+      "guide": {
+        "chars": 1890,
+        "mermaid": 2
+      },
+      "skill": {
+        "chars": 2091,
+        "mermaid": 1
+      },
+      "scope": {
+        "chars": 1978,
+        "mermaid": 2
+      }
+    },
+    "small": {
+      "plain": {
+        "chars": 703,
+        "mermaid": 0
+      },
+      "guide": {
+        "chars": 698,
+        "mermaid": 0
+      },
+      "skill": {
+        "chars": 1027,
+        "mermaid": 0
+      },
+      "scope": {
+        "chars": 433,
+        "mermaid": 0
+      }
+    }
+  },
+  "metrics_note": "chars 为整条答复 Unicode 字符数（含空白及代码），mermaid 为 Mermaid 围栏数，包含复画原图。"
+}

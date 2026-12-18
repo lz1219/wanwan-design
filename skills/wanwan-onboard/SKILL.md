@@ -1,9 +1,9 @@
 ---
-name: relay-onboard
+name: wanwan-onboard
 description: Initialize a project, establish or repair project development guidance from actual repository evidence, or install, diagnose, and update workflow skills. Use for project initialization, onboarding existing Java, Python, Node, or mixed repositories, maintaining AGENTS.md and development guidance, and workflow installation or maintenance.
 ---
 
-# Relay 接入与工作流维护
+# wanwan-onboard 接入与工作流维护
 
 新建和接入项目都以项目级开发约定为基础，按需补充模块差异。已有适用规范就沿用；缺少明文规范时根据项目起草，由人确认首版后再开发。探查或维护开发规范时参照 [基础开发规范](references/base-standards.md)；仅安装、检查或更新工作流时读取同步参考即可。
 
@@ -12,7 +12,7 @@ description: Initialize a project, establish or repair project development guida
 - **创建项目**：区分目标目录和参考项目。目标目录已有业务工程时核对目标与范围。
 - **接入已有项目**：按 [接入探查与交付](references/onboarding.md) 找到原有设计、规范和任务入口，核对一条实际链路。沿用有效记录，按已确认的范围补缺，不批量套模板或补写历史。
 - **更新已安装工作流**：按 [同步参考](references/workflow-update.md) 使用登记清单和更新工具，先预览，再在无冲突时同步和验证。团队差异放覆盖层、预设或扩展，不改已登记的 Skill 文件。
-- **安装或检查工作流**：按 [安装与检查](references/workflow-update.md) 使用 `--install` 一并安装和登记版本，使用 `--doctor` 离线检查接入状态。项目文档仍根据实际探查结果维护。安装后可用 `skill_audit.py` 核对入口体积与引用，用 `trigger_eval.py` 核对技能选择。
+- **安装或检查工作流**：按 [安装与检查](references/workflow-update.md) 使用 `--install` 一并安装和登记版本，使用 `--doctor` 离线检查接入状态。项目文档仍根据实际探查结果维护。
 - 用户只要求设计或探查时，交付草案或报告。已确认规范和本次设计后，在授权范围内继续实施。只询问会实质影响结果的未决问题。
 
 ## 创建项目

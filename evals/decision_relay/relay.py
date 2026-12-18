@@ -311,8 +311,8 @@ def prepare(trial, variant="baseline", workflow=None):
             ".agents/" + name: data for name, data in skill_files.items()
         }
         files["AGENTS.md"] = AGENTS + (
-            "\nAI 工作流按需使用：接入或探查见 .agents/skills/relay-onboard/SKILL.md；"
-            "需求、设计、实施与验收约定见 .agents/skills/relay-change/SKILL.md。\n"
+            "\nAI 工作流按需使用：接入或探查见 .agents/skills/wanwan-onboard/SKILL.md；"
+            "需求、设计、实施与验收约定见 .agents/skills/wanwan-change/SKILL.md。\n"
         )
         files.update({name: text for name, text in FILES.items() if name != "AGENTS.md"})
     workspace = trial / "workspace"
