@@ -8,13 +8,20 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
-AUDIT = SKILLS / "wanwan-onboard/scripts/skill_audit.py"
+AUDIT = ROOT / "tools/skill_audit.py"
 
 
 class WorkflowAssetTests(unittest.TestCase):
+    def test_maintainer_tools_stay_out_of_skill_packages(self):
+        for name in ("skill_audit.py", "trigger_eval.py"):
+            with self.subTest(name=name):
+                self.assertEqual(list(SKILLS.rglob(name)), [])
+                self.assertTrue((ROOT / "tools" / name).is_file())
+
     def test_repository_skills_audit_without_warnings(self):
         result = subprocess.run(
-            [sys.executable, "-B", str(AUDIT), "--skills", str(SKILLS), "--strict"],
+            [sys.executable, "-B", str(AUDIT), "--strict"],
+            cwd=ROOT / "tests",
             capture_output=True,
             text=True,
             encoding="utf-8",

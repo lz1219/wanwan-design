@@ -8,7 +8,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "skills/wanwan-onboard/scripts/trigger_eval.py"
+SCRIPT = ROOT / "tools/trigger_eval.py"
 DATASET = ROOT / "evals/trigger_cases.jsonl"
 
 CASES = [

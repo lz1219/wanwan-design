@@ -68,6 +68,8 @@ python <上游副本>/skills/wanwan-onboard/scripts/workflow_update.py --source 
 
 ## 每次更新
 
+旧版升级时，若预览列出删除 `skill_audit.py`、`trigger_eval.py`，先检查清单的 `checks`、CI 和覆盖层引用。这两个维护工具已移到可信上游副本的 `tools/`，不会安装到目标项目。需要继续审计本项目时，显式传入 `--skills <项目技能根目录>`。先迁移引用和本地定制并保存快照，再应用更新。已完成的更新需用快照还原。
+
 1. 读取目标项目清单。有项目 Git 历史时核对本地状态。从上游获取约定分支或标签，解析为确定的提交 SHA。核对上游变更，尤其是将要运行的脚本。使用独立副本中的更新工具，以便目标项目中的工具本身也能更新。
 2. 运行预览。工具按旧上游摘要、本地内容和新上游内容比较，输出新增、修改、删除和保留定制的文件。上游与本地同时修改且内容不同，或上游删除了本地已修改文件时，整次更新停止，所有已登记 Skill 保持原状。人工解决冲突后重新预览。
 3. 用户已要求更新且范围明确时，继续用同一个确定 SHA 执行 `--apply`，无需另行确认。工具在写入前创建恢复记录，修改完成后运行清单检查，全部通过才登记新版本。验证失败或普通写入异常时恢复本次修改和旧清单。
@@ -105,20 +107,6 @@ python .agents/skills/wanwan-onboard/scripts/workflow_update.py --unregister-lay
 `--doctor` 核对：覆盖层目标技能已安装；`covers` 指向的文件存在；`#标题` 在当前上游 Skill 中仍存在；预设包含 `name`、`stack`、`runtime`、`build.commands` 和 `conventions`；扩展目录有 `SKILL.md`，front matter 名称与目录一致。上游移除或改名被覆盖的小节时报告错误，要求人工迁移，而不是静默失效。它不判断覆盖层规则写得好不好，也不执行其中的命令。
 
 更新只替换已登记的 Skill，不触碰覆盖层、预设和扩展。更新后仍需按覆盖层的“复核条件”重跑受影响验证；`--doctor` 只证明引用位置还在，不证明规则仍适用。
-
-## 检查入口体积与触发
-
-安装后可离线核对两个成本项，不需要模型或网络：
-
-```sh
-python .agents/skills/wanwan-onboard/scripts/skill_audit.py --strict
-python .agents/skills/wanwan-onboard/scripts/trigger_eval.py --cases <用例.jsonl> --predict-command "<本机路由命令> {utterance}" --output <预测.jsonl>
-```
-
-- `skill_audit.py` 统计每个 `SKILL.md` 的入口 token、可达 reference、孤儿文件和 front matter 警告。token 为估算值，只用于版本间比较。
-- `trigger_eval.py` 对每条请求运行路由命令，或读取 `--predictions` 指定的轨迹结果，计算各技能的精确率、召回率与误判。命令输出技能目录名，或 `none`/空表示不触发。同一批 utterance 必须一一对应。
-
-先固定用例、runner 和模型，再改 `description`，否则无法判断改动效果。覆盖表里没有参考的技术栈按[未知技术栈](onboarding.md#未知技术栈)探查，不要为了让路由命中而扩大描述。
 
 ## 中断恢复
 

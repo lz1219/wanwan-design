@@ -3,7 +3,7 @@
 This is not a model or the installed skills' routing. It exists to exercise the
 scoring pipeline without a runner and to give a reproducible floor:
 
-    python skills/wanwan-onboard/scripts/trigger_eval.py \
+    python tools/trigger_eval.py \
       --cases evals/trigger_cases.jsonl \
       --predict-argv python evals/baselines/keyword_router.py {utterance}
 

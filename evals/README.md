@@ -115,6 +115,10 @@ python evals/run.py report <基线试验目录> <候选试验目录> --output <�
 两条独立流程，用于回答现有场景覆盖不到的问题：
 
 - [决定接力](decision_relay/README.md)：固定 A 状态，B 改动报表舍入，C 改回并保留历史。评分器检查发票与共享函数未被连带修改、B 快照确实使用 half-even、历史只追加。`calibrate` 用四份手写实现证明评分器能区分对错，不通过就不要花模型运行。`run` 使用与其他评测相同的 runner 配置；测试里用脚本化 runner 验证了正确的 B/C 会通过、直接改共享函数的做法会失败。它尚未接入 `run.py report` 的分组统计。
-- 触发评测：`evals/trigger_cases.jsonl` 是带标注的中文请求集，用 `skills/wanwan-onboard/scripts/trigger_eval.py` 对实际路由结果计算精确率、召回率和误判。可用 `--predict-command` 或 `--predict-argv` 让本机路由器逐条回答，或用 `--predictions` 读取轨迹导出的结果；同一批 utterance 一一对应。没有模型时可用 `evals/baselines/keyword_router.py` 复现关键词基线，它只验证管线和数据，不代表真实技能路由。没有真实预测时只校验用例，不宣称通过。
+- 触发评测：`evals/trigger_cases.jsonl` 是带标注的中文请求集，用 `tools/trigger_eval.py` 对实际路由结果计算精确率、召回率和误判。可用 `--predict-command` 或 `--predict-argv` 让本机路由器逐条回答，或用 `--predictions` 读取轨迹导出的结果；同一批 utterance 一一对应。没有模型时可用 `evals/baselines/keyword_router.py` 复现关键词基线，它只验证管线和数据，不代表真实技能路由。运行时必须提供预测文件或路由命令。仓库根目录可执行以下命令复现基线，出现未达阈值的标签时退出码为 1。
+
+  ```sh
+  python -X utf8 -B tools/trigger_eval.py --cases evals/trigger_cases.jsonl --predict-argv python evals/baselines/keyword_router.py "{utterance}"
+  ```
 
 两项都不能替代行为验收或整体质量结论。前者的价值在于范围与历史是否守住，后者的价值在于描述是否既可被找到又不过度触发。

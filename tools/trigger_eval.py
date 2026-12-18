@@ -13,7 +13,7 @@ Predictions record the skill a runner chose for the same request:
 "should not trigger a workflow skill". The scorer is offline: predictions can be
 supplied as a file, or produced by a local router command for each request:
 
-    python trigger_eval.py --cases cases.jsonl \
+    python tools/trigger_eval.py --cases cases.jsonl \
       --predict-command "python my-router.py --request {utterance}" \
       --output predictions.jsonl
 

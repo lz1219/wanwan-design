@@ -1,5 +1,5 @@
 # 技能触发评测用例。每行一个 JSON 对象；expected 为技能目录名，null 表示不应触发工作流技能。
-# 预测文件用同一批 utterance，写 predicted 字段。格式说明见 skills/wanwan-onboard/scripts/trigger_eval.py。
+# 预测文件用同一批 utterance，写 predicted 字段。格式说明见 tools/trigger_eval.py。
 {"utterance": "帮我把这个仓库接入一下，整理出开发规范和验证命令。", "expected": "wanwan-onboard"}
 {"utterance": "从零开始建一个 Spring Boot 项目，JDK 17，用 Maven Wrapper。", "expected": "wanwan-onboard"}
 {"utterance": "给这个项目安装 AI 工作流，并登记版本。", "expected": "wanwan-onboard"}

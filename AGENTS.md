@@ -10,11 +10,12 @@
 | Skill 的行为、入口判断 | `skills/<name>/SKILL.md`。按它的「选择入口」只读需要的 references，不要全部加载。 |
 | 探查、规范、图示等参考 | `skills/<name>/references/` |
 | 设计、任务、开发规范模板 | `skills/wanwan-change/assets/{design.md,tasks.md}`、`skills/wanwan-onboard/assets/development.md` |
-| 脚本 | `skills/wanwan-onboard/scripts/{maven_preflight.py,workflow_update.py,skill_audit.py,trigger_eval.py}`、`skills/wanwan-change/scripts/{requirements.py,ci_gate.py}` |
+| 脚本 | `skills/wanwan-onboard/scripts/{maven_preflight.py,workflow_update.py}`、`skills/wanwan-change/scripts/{requirements.py,ci_gate.py}` |
+| 维护者工具 | `tools/skill_audit.py` 检查入口和引用，`tools/trigger_eval.py` 评测路由。两者均不随 Skill 安装 |
 | 评测场景与评分器 | `evals/{cases.py,grade.py,run.py,cold_handoff.py}`、`evals/decision_relay/`、`evals/trigger_cases.jsonl`、`evals/baselines/`，历史结论与边界在 [evals/VALIDATION.md](evals/VALIDATION.md) |
 | 接手 11 月的评测工作 | 从 [DeepSeek 接手入口](evals/README.md#deepseek-接手入口) 核对代码版本、已有试验和待验证问题 |
 | 端到端教学样例 | [examples/quarterly-report/](examples/quarterly-report/)（自带 `AGENTS.md`、设计与任务记录） |
-| 回归用例 | `tests/`，9 个文件、111 个用例 |
+| 回归用例 | `tests/`，9 个文件、112 个用例 |
 
 约定少、入口集中，因此不单列 `docs/development.md`：长期约定写在本文件，单次改动写进提交说明或 PR。受跟踪文件只有源码、文档、测试与 CI 配置，没有构建产物。
 
@@ -34,7 +35,8 @@
 
 | 目的 | 命令 | 实测 |
 | --- | --- | --- |
-| 全量回归 | `python -X utf8 -B -m unittest discover -s tests` | 按文件分别运行共 111 项 |
+| Skill 审计 | `python -X utf8 -B tools/skill_audit.py --strict` | 默认检查本仓库的 `skills/` |
+| 全量回归 | `python -X utf8 -B -m unittest discover -s tests` | 按文件分别运行共 112 项 |
 | 单文件回归 | `python -X utf8 -B -m unittest discover -s tests -p test_requirements.py` | 31 项通过，约 35 s |
 | 决定接力校准 | `python -B evals/decision_relay/relay.py calibrate --trial <新目录>` | 正确实现通过，三个错误变体各自被对应检查拦下，约 7 s |
 | 示例交付物 | 在 `examples/quarterly-report` 下 `python -B -m unittest -v test_export` | 需 openpyxl 3.1.5 |
