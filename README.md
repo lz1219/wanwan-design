@@ -39,6 +39,6 @@
 
 ## 验证与维护
 
-上一轮验证使用 [v0.1.2](evals/VALIDATION.md#wanwan-design-v012)。当前工作版收紧了局部问题的回答范围。在合成案例中，短指引已能让模型主动为退款和离线同步画图。额外的推演提示让部分例子更具体，也让回答变长。[查看对照与局限](evals/VALIDATION.md#设计评审与局部问题)
+当前工作版默认给简短初评。需要展开并发、异常恢复或验收细节时，可直接要求详评。三道合成题中，模型为退款和离线同步补图，沿用了占座原图。[初评对照与局限](evals/VALIDATION.md#初评篇幅与图中路径) · [局部问题对照](evals/VALIDATION.md#设计评审与局部问题)
 
 [设计与取舍](DESIGN.md) · [维护入口与离线回归](AGENTS.md#验证) · [评测方法](evals/README.md) · [PR 回归配置](.github/workflows/pr-regression.yml)
