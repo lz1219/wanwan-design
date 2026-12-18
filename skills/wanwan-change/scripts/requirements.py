@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter, defaultdict, deque
 from graphlib import CycleError, TopologicalSorter
+from itertools import zip_longest
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,13 @@ BOARD_END = "<!-- /ai-workflow:board -->"
 BOARD_SOURCE = "由各需求的 `design.md` 和 `tasks.md` 生成。"
 BOARD_HEADER = "| 需求 | 当前任务 | 已完成增量 | 前置需求 | 演进自 | 相关 |"
 ACTIVE_LIMIT = 5
+PHASES = {
+    "进行中": ("缺陷", "开发中", "待验证", "待业务验收", "待发布"),
+    "待办": ("近期", "后置"),
+}
+PHASE_NAMES = tuple(name for group in PHASES.values() for name in group)
+UNMARKED = {"进行中": "未分类", "待办": "未排期"}
+PHASE_LIMIT = 2
 HANDOFF_MARK = "【交接】"
 HANDOFF_LIMIT = 3
 SEARCH_LIMIT = 8
@@ -198,6 +206,13 @@ def read_tasks(path, acceptance_ids):
         unknown = references - malformed - acceptance_ids
         if unknown:
             report(index, f"{task_id} 引用了未知验收项：{'、'.join(sorted(unknown))}。请核对 design.md 中的已定义编号")
+        phase = next((p for p in PHASE_NAMES if evidence.startswith(f"【{p}】")), None)
+        if phase:
+            note = evidence.removeprefix(f"【{phase}】").strip()
+            if phase not in PHASES.get(status, ()):
+                report(index, f"{task_id} 的【{phase}】与状态{status}不匹配，请更新或移除标记")
+            elif note in EMPTY_CELLS or any(note.startswith(f"【{p}】") for p in PHASE_NAMES):
+                report(index, f"{task_id} 只标一个阶段，并在标记后写下一步或条件")
         evidence_text = evidence.removeprefix(HANDOFF_MARK).strip()
         if status == "完成" and (result in EMPTY_CELLS or evidence_text in EMPTY_CELLS):
             report(index, f"{task_id} 完成时须记录实际内容和证据")
@@ -208,6 +223,7 @@ def read_tasks(path, acceptance_ids):
             "id": task_id,
             "plan": plan,
             "status": status,
+            "phase": phase or UNMARKED.get(status),
             "acceptance": references,
             "result": result,
             "evidence": evidence,
@@ -485,13 +501,25 @@ def open_tasks(name, metadata):
     return "\n".join(lines)
 
 
-def sample_tasks(designs, status):
+def phase_view(designs, phase):
+    lines = []
+    for name, metadata in designs.items():
+        for task in metadata["tasks"] or []:
+            if task["phase"] == phase:
+                lines.append(f"docs/design/{name}/tasks.md:{task['line']}  {task_lines(task)}")
+    return "\n".join([f"{phase} {len(lines)} 项", *lines])
+
+
+def sample_tasks(designs, status, phase=None, seen=()):
     """Take at most one task per requirement per round, in source order."""
     groups = []
     for name, metadata in designs.items():
-        tasks = [task for task in metadata["tasks"] or [] if task["status"] == status]
+        tasks = [task for task in metadata["tasks"] or []
+                 if task["status"] == status and (phase is None or task["phase"] == phase)]
         if tasks:
             groups.append((name, tasks))
+    if seen:
+        groups.sort(key=lambda group: group[0] in seen)
     sample = []
     for offset in range(ACTIVE_LIMIT):
         for name, tasks in groups:
@@ -501,6 +529,27 @@ def sample_tasks(designs, status):
             if len(sample) == ACTIVE_LIMIT:
                 return sample
     return sample
+
+
+def phase_samples(scope):
+    """Prefer requirements that did not lead an earlier phase."""
+    seen = set()
+    for status, phases in PHASES.items():
+        for phase in (*phases, UNMARKED[status]):
+            if phase == "后置":
+                continue
+            sample = sample_tasks(scope, status, phase, seen)
+            if sample:
+                seen.add(sample[0][0])
+                yield status, phase, sample
+
+
+def next_candidates(scope):
+    groups = defaultdict(list)
+    for status, _, sample in phase_samples(scope):
+        groups[status].append(sample)
+    return [item for status in PHASES for turn in zip_longest(*groups[status])
+            for item in turn if item is not None][:ACTIVE_LIMIT]
 
 
 def handoff_lines(name, tasks):
@@ -530,11 +579,14 @@ def next_tasks(designs, name):
     missing = [k for k, d in scope.items() if d["tasks"] is None]
     if missing:
         lines.append(f"待建任务 {len(missing)} 项（最多列五项）：{'、'.join(missing[:ACTIVE_LIMIT])}")
-    candidates = (sample_tasks(scope, "进行中") + sample_tasks(scope, "待办"))[:ACTIVE_LIMIT]
+    candidates = next_candidates(scope)
+    deferred = sum(t["phase"] == "后置" for d in scope.values() for t in d["tasks"] or [])
+    if deferred:
+        lines.append(f"后置 {deferred} 项，未列入候选。用 --phase 后置 查看项目清单。")
     blocked = sample_tasks(scope, "阻塞")
     prerequisites = {}
     for label, items, total in (
-        ("候选", candidates, counts["进行中"] + counts["待办"]),
+        ("候选", candidates, counts["进行中"] + counts["待办"] - deferred),
         ("阻塞", blocked, counts["阻塞"]),
     ):
         if not items:
@@ -558,9 +610,34 @@ def next_tasks(designs, name):
     return "\n".join(lines)
 
 
-def task_item(name, metadata, task):
+def task_item(name, metadata, task, *, compact=False):
     label = table_text(f"{metadata['title']} / {task['id']}")
-    return f"- [{label}]({quote(name, safe='')}/tasks.md) {table_text(task['plan'])}"
+    plan = preview(task["plan"]) if compact else table_text(task["plan"])
+    return f"- [{label}]({quote(name, safe='')}/tasks.md) {plan}"
+
+
+def preview(text, limit=54):
+    # Relative links belong to the original task file, not the board.
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text).replace("`", "")
+    return table_text(text if len(text) <= limit else text[:limit] + "…")
+
+
+def phase_rows(designs, counts):
+    rows = ["", "## 下一步", "", f"每组最多 {PHASE_LIMIT} 项。用 `--phase 阶段名` 查完整交接。"]
+    for _, phase, sample in phase_samples(designs):
+        if phase == "未排期":
+            continue
+        rows.extend(["", f"### {phase} {counts[phase]}", ""])
+        for key, task in sample[:PHASE_LIMIT]:
+            item = task_item(key, designs[key], task, compact=True)
+            note = task["evidence"].removeprefix(f"【{phase}】").strip()
+            if note not in EMPTY_CELLS:
+                item += " — " + preview(note)
+            rows.append(item)
+    backlog = [f"{p} {counts[p]}" for p in ("后置", "未排期") if counts[p]]
+    if backlog:
+        rows.extend(["", " · ".join(backlog) + "，详见需求索引。"])
+    return rows
 
 
 def render_board(designs, has_overview):
@@ -573,6 +650,7 @@ def render_board(designs, has_overview):
     if has_overview:
         rows.extend(["业务背景见 [项目概览](../project.md)。", ""])
     counts = Counter()
+    phases = Counter()
     blockers = []
     index = [
         BOARD_HEADER,
@@ -587,6 +665,8 @@ def render_board(designs, has_overview):
         for task in metadata["tasks"] or []:
             status = task["status"]
             counts[status] += 1
+            if task["phase"]:
+                phases[task["phase"]] += 1
             if status == "阻塞":
                 blockers.append(f"{task_item(name, metadata, task)} — {table_text(task['evidence'])}")
     if not designs:
@@ -599,7 +679,9 @@ def render_board(designs, has_overview):
     if blockers:
         rows.extend(["", "## 阻塞任务", "", *blockers])
     focus = "进行中" if counts["进行中"] else "待办"
-    if counts[focus]:
+    if any(phases[p] for p in PHASE_NAMES):
+        rows.extend(phase_rows(designs, phases))
+    elif counts[focus]:
         sample = [task_item(key, designs[key], task) for key, task in sample_tasks(designs, focus)]
         rows.extend(["", f"## {focus}（按需求轮流展示）", "", *sample])
         remaining = counts[focus] - len(sample)
@@ -683,6 +765,8 @@ def main():
     mode.add_argument("--write", action="store_true", help="更新 docs/design/README.md")
     mode.add_argument("--check", action="store_true", help="检查需求关系、任务记录和看板时效")
     mode.add_argument("--open", dest="unfinished", metavar="需求目录名", help="只读查看未完任务、行号与交接")
+    mode.add_argument("--phase", choices=(*PHASE_NAMES, *UNMARKED.values()),
+                      help="按交接标记查看项目任务、原始行号与下一步")
     mode.add_argument("--search", metavar="关键词", help="只读检索主设计、验收和任务，返回原行号")
     mode.add_argument("--impact", metavar="需求目录名", help="按已登记关系查下游复核范围")
     mode.add_argument("--next", nargs="?", const="", metavar="需求目录名", help="只读查看接手候选、阻塞和前置，指定需求时附历史交接")
@@ -728,6 +812,10 @@ def main():
                 print(f"{args.review}: 验收项均已安排任务或验证；此检查不代表验收通过。")
             return 0
         designs = load_designs(root)
+        if args.phase is not None:
+            sys.stdout.reconfigure(encoding="utf-8")
+            print(phase_view(designs, args.phase))
+            return 0
         if args.impact is not None or args.next is not None:
             if not designs:
                 raise ValueError(

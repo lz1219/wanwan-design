@@ -43,6 +43,7 @@
 | 新建 Spring 项目，或接入已有 Java、Python、Node 项目 | [wanwan-onboard](skills/wanwan-onboard/SKILL.md) · [接入已有工程](skills/wanwan-onboard/references/onboarding.md) |
 | 沿用人工设计和工单，讨论方案、实施与验收 | [wanwan-change](skills/wanwan-change/SKILL.md) · [复用已有记录](skills/wanwan-change/references/requirement-lifecycle.md#复用已有记录) |
 | 上次只做了一半，这次需要继续 | [实施与续做](skills/wanwan-change/references/implementation.md) · [季度月报的两轮设计](examples/quarterly-report/README.md) |
+| 进行中的工作混有缺陷、开发、验证和待发布项 | [按下一步分组](skills/wanwan-change/references/requirement-lifecycle.md#按下一步分组)，用 `--phase 待业务验收` 查完整清单 |
 | 已采用 wanwan-change 需求模板，需要查任务、依赖或维护看板 | [任务与关系查询](skills/wanwan-change/references/requirement-lifecycle.md#目录与关系) · [看板与 CI](skills/wanwan-change/references/requirement-lifecycle.md#看板与检查) |
 
 已登记的项目可查[更新与回退](skills/wanwan-onboard/references/workflow-update.md#每次更新)和[团队定制](skills/wanwan-onboard/references/workflow-update.md#团队定制预设与扩展)。清单中仍有旧名称的项目需先按[旧名称迁移](skills/wanwan-onboard/references/workflow-update.md#旧名称迁移)安装新名称的 Skill 并迁移定制。

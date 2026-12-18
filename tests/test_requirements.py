@@ -207,6 +207,84 @@ class RequirementsTests(unittest.TestCase):
                 "| 编号 | 计划任务 | 状态 | 验收项 | 实际完成内容 | 证据或交接 |\n"
                 "|---|---|---|---|---|---|\n" + rows, encoding="utf-8")
 
+    def test_phases_surface_late_defect_and_keep_waiting_work_separate(self):
+        rows = [f"| T{i} | 账号{i} | 进行中 | AC-1 | 已实现 | 【待业务验收】双账号 |"
+                for i in range(1, 7)]
+        rows.extend([
+            "| T7 | 故障定位 | 进行中 | AC-1 | 现场拒绝 | 【缺陷】复核版本 |",
+            "| T8 | 锁定修复 | 进行中 | AC-1 | — | 【开发中】补回归 |",
+            "| T9 | 未来能力 | 待办 | — | — | 【后置】等待立项 |",
+            "| T10 | 原有任务 | 进行中 | — | — | 测试通过，待业务验收 |",
+            "| T11 | 旧结果 | 完成 | AC-1 | 已部署 | 【交接】查旧版 |",
+        ])
+        self.add_design("room", rows="\n".join(rows))
+        top = self.run_board(self.project).stdout.split("<details>")[0]
+        for value in ("缺陷 1", "开发中 1", "待业务验收 6", "未分类 1", "故障定位"):
+            self.assertIn(value, top)
+        for value in ("未来能力", "旧结果", "账号6"):
+            self.assertNotIn(value, top)
+        result = self.run_board(self.project, "--next").stdout
+        self.assertIn("故障定位", result)
+        self.assertLess(result.index("故障定位"), result.index("账号1"))
+        self.assertNotIn("未来能力", result)
+        waiting = self.run_board(self.project, "--phase", "待业务验收")
+        self.assertEqual(waiting.returncode, 0, waiting.stderr)
+        self.assertIn("room/tasks.md:8", waiting.stdout)
+        self.assertIn("双账号", waiting.stdout)
+        self.assertNotIn("原有任务", waiting.stdout)
+        self.assertFalse(self.board.exists())
+
+    def test_deferred_only_is_still_open_but_not_a_next_candidate(self):
+        self.add_design("future", rows="| T1 | 新来源 | 待办 | AC-1 | — | 【后置】另行评审 |")
+        self.assertIn("暂无候选", self.run_board(self.project, "--next").stdout)
+        self.assertIn("新来源", self.run_board(self.project, "--open", "future").stdout)
+        self.assertIn("新来源", self.run_board(self.project, "--phase", "后置").stdout)
+        self.assertIn("后置 1", self.run_board(self.project).stdout)
+
+    def test_phase_views_keep_context_and_do_not_repeat_the_same_lead(self):
+        self.add_design("a", rows="\n".join([
+            "| T1 | 修复 | 进行中 | AC-1 | 失败 | 【缺陷】复现 |",
+            "| T2 | 验证甲 | 进行中 | AC-1 | — | 【待验证】回归 |",
+            "| T3 | 待安排 | 待办 | — | — | 等待回执 |",
+            "| T4 | 历史 | 完成 | — | 部署 | 【交接】旧版 |",
+        ]))
+        self.add_design("b", rows="\n".join([
+            "| T1 | 验证乙 | 进行中 | AC-1 | — | 【待验证】见[样例](../long.md) |",
+            "| T2 | 上线 | 进行中 | AC-1 | 灰度通过 | 【待发布】核对版本 |",
+            "| T3 | 排期 | 待办 | AC-1 | — | 【近期】补用例 |",
+            "| T4 | 依赖 | 阻塞 | AC-1 | — | 等待服务恢复 |",
+        ]))
+        self.board.write_text("# 需求看板\n\n先复核候选版本。\n"
+                              "<!-- ai-workflow:board -->\n<!-- /ai-workflow:board -->\n",
+                              encoding="utf-8")
+        result = self.run_board(self.project, "--write")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        board = self.board.read_text(encoding="utf-8")
+        for text in ("先复核候选版本", "见样例", "待发布 1", "近期 1", "未排期 1", "等待服务恢复"):
+            self.assertIn(text, board)
+        self.assertNotIn("../long.md", board)
+        self.assertIn("../long.md", self.run_board(self.project, "--phase", "待验证").stdout)
+        self.assertIn("待安排", self.run_board(self.project, "--phase", "未排期").stdout)
+        out = self.run_board(self.project, "--next").stdout
+        self.assertLess(out.index("验证乙"), out.index("验证甲"))
+        self.assertIn("旧版", self.run_board(self.project, "--next", "a").stdout)
+        self.assertEqual(self.run_board(self.project, "--check").returncode, 0)
+
+    def test_invalid_phase_does_not_rewrite_or_count_as_evidence(self):
+        self.add_design("x", rows="")
+        path = self.design_root / "x/tasks.md"
+        header = path.read_text(encoding="utf-8")
+        for status, note in (("待办", "【开发中】补用例"), ("进行中", "【后置】扩展"),
+                             ("完成", "【待验证】"), ("阻塞", "【待发布】核对授权"),
+                             ("进行中", "【待验证】—"), ("进行中", "【待验证】【待发布】交付")):
+            with self.subTest(status=status, note=note):
+                path.write_text(header + f"| T1 | 验收 | {status} | — | 已改 | {note} |",
+                                encoding="utf-8")
+                result = self.run_board(self.project, "--write")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("tasks.md:3", result.stderr)
+                self.assertFalse(self.board.exists())
+
     def test_impact_traces_diamond_once_without_expanding_related_or_versions(self):
         self.add_design("core", 'related: ["audit"]\nfollows: ["old"]\ndepends_on: ["base"]\n')
         for name in ("old", "audit", "base"):
