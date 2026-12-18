@@ -39,6 +39,6 @@
 
 ## 验证与维护
 
-当前指引版本为 **v0.1.2**。在合成项目的 Codex CLI 对照中，指引组主动为调拨评审画图，两项文案修改读到的业务资料也更少。每组每题仅运行一次，尚未证明能节省 Token 或开发时间。[验证记录](evals/VALIDATION.md#wanwan-design-v012)
+上一轮验证使用 [v0.1.2](evals/VALIDATION.md#wanwan-design-v012)。当前工作版收紧了局部问题的回答范围。在合成案例中，短指引已能让模型主动为退款和离线同步画图。额外的推演提示让部分例子更具体，也让回答变长。[查看对照与局限](evals/VALIDATION.md#设计评审与局部问题)
 
 [设计与取舍](DESIGN.md) · [维护入口与离线回归](AGENTS.md#验证) · [评测方法](evals/README.md) · [PR 回归配置](.github/workflows/pr-regression.yml)
