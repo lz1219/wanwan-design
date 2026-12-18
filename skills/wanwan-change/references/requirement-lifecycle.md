@@ -21,7 +21,7 @@
 
 ## 目录与关系
 
-只有关键词时，从项目根用 `python .agents/skills/relay-change/scripts/requirements.py --search "预约退信"` 定位候选。搜索目录名、主设计正文、验收和标准任务行，忽略围栏示例。按字面匹配，单独的 `AC-1`、`T1` 按完整编号查找。验收只在所属需求内关联任务。结果优先展示有未完匹配的需求，至多八个目录，每个给出代表性命中和最多两项未完任务。命中不能证明规则仍生效，未命中或截断时换同义词、检查专题页和原文件。读取失败返回 1，其余候选仍可查。
+只有关键词时，从项目根用 `python .agents/skills/wanwan-change/scripts/requirements.py --search "预约退信"` 定位候选。搜索目录名、主设计正文、验收和标准任务行，忽略围栏示例。按字面匹配，单独的 `AC-1`、`T1` 按完整编号查找。验收只在所属需求内关联任务。结果优先展示有未完匹配的需求，至多八个目录，每个给出代表性命中和最多两项未完任务。命中不能证明规则仍生效，未命中或截断时换同义词、检查专题页和原文件。读取失败返回 1，其余候选仍可查。
 
 沿用项目已有的需求记录和 Issue 看板。缺少约定时，独立设计位于 `docs/design/Req-YYYYMMDD-需求名称/design.md`，日期使用首次建立的本地日期，名称使用团队日常语言，例如 `Req-20261116-运维事件登记与关闭`。工单编号或来源记录在顶部，路径一旦用于关联即保持稳定。
 
@@ -33,7 +33,7 @@
 
 本次增量若必须等待另一个增量，在 `tasks.md` 写具体任务、PR 或接口条件。跨模块共用主设计和验收编号，跨仓库沿用已有主责或共享位置，各仓库记录自己的实现与验证。
 
-从项目根运行 `python .agents/skills/relay-change/scripts/requirements.py` 加以下参数。两种查询均只读，先校验整组需求，存在无效引用、依赖循环或任务格式错误时先报告问题。
+从项目根运行 `python .agents/skills/wanwan-change/scripts/requirements.py` 加以下参数。两种查询均只读，先校验整组需求，存在无效引用、依赖循环或任务格式错误时先报告问题。
 
 - `--impact <需求目录名>` 沿 `depends_on` 反查所有已登记的下游，汇合点只列一次。目标自身的直接前置、前后版本和双向关联单列。再对照调用方、契约及测试确认实际影响。
 - `--next` 看项目，追加目录名可限定需求。进行中优先，其次待办，同状态按需求轮流展示，最多五项。另列最多五项阻塞和候选所属需求的直接前置概况。任务表中的文字条件仍需核对，不推断排期或自动授权。某个前置需求有未完任务，不代表所有下游都要等待。
@@ -81,10 +81,10 @@
 已用 Issue 看板的项目沿用原来源，仓库索引保留链接。采用本模板且将 Skill 存于 `.agents/skills/` 时，在项目根目录执行：
 
 ```sh
-python .agents/skills/relay-change/scripts/requirements.py --write
-python .agents/skills/relay-change/scripts/requirements.py --check
-python .agents/skills/relay-change/scripts/requirements.py --open "Req-YYYYMMDD-需求名称"
-python .agents/skills/relay-change/scripts/requirements.py --review "Req-YYYYMMDD-需求名称"
+python .agents/skills/wanwan-change/scripts/requirements.py --write
+python .agents/skills/wanwan-change/scripts/requirements.py --check
+python .agents/skills/wanwan-change/scripts/requirements.py --open "Req-YYYYMMDD-需求名称"
+python .agents/skills/wanwan-change/scripts/requirements.py --review "Req-YYYYMMDD-需求名称"
 ```
 
 `--write` 刷新 `docs/design/README.md`。`--check` 检查任务、编号、关系与看板时效。`--open` 只读指定需求，依次列出阻塞、进行中和待办，保留原行号和交接信息。`--review` 检查主设计中的验收项是否有关联任务或书面验证安排。专题链接、细节和一致性由评审核对，实际验证另行执行。
@@ -94,7 +94,7 @@ python .agents/skills/relay-change/scripts/requirements.py --review "Req-YYYYMMD
 采用本模板的团队可把同一组检查挂到 PR 上。复制[检查模板](../assets/design-check.yml)到目标项目 `.github/workflows/design-check.yml`，按项目调整路径，再由 `ci_gate.py` 只读运行：
 
 ```sh
-python .agents/skills/relay-change/scripts/ci_gate.py --base "$BASE_SHA"
+python .agents/skills/wanwan-change/scripts/ci_gate.py --base "$BASE_SHA"
 ```
 
 它检查看板时效、任务与编号结构，以及本次改动需求的验收安排；没有关联任务或书面验证安排的 `AC-*` 会让 PR 失败。它不运行业务测试，不判断设计质量，也不证明验收结果已经通过。

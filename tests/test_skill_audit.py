@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills/relay-onboard/scripts/skill_audit.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/wanwan-onboard/scripts/skill_audit.py"
 
 
 class SkillAuditTests(unittest.TestCase):

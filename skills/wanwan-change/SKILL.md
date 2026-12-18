@@ -1,9 +1,9 @@
 ---
-name: relay-change
+name: wanwan-change
 description: Turn informal feature requests and changes of direction into agreed behavior, design decisions, and verifiable implementation. Use when clarifying a requirement with its owner, comparing options, reviewing or revising a design, implementing agreed work, resuming a task, or verifying delivery.
 ---
 
-# Relay 需求设计与增量交付
+# wanwan-change 需求设计与增量交付
 
 先保留项目原有的设计、编号和维护流程。**只读或已签批的原件保持不动**，在原工单或 PR 引用版本、章节并补复现与验证结果。已有编号直接沿用，无需补编 `AC-*`、`T*` 或迁移历史。目标版本已有明确决定时按该决定核对，不因存在新版草案重复征求确认。冲突和外部文档见[复用已有记录](references/requirement-lifecycle.md#复用已有记录)。
 

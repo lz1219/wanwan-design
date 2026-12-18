@@ -1,4 +1,4 @@
-# wanwan-design 与 Relay 的职责
+# wanwan-design 设计与交付
 
 ## 设计评审入口
 
@@ -13,19 +13,19 @@
 | 需求澄清、已有图复用和验收例 | 放在短指引里 | 让评审直接使用目标项目的资料。已有图覆盖的主流程只需引用 |
 | 工程初始化、开发规范、分批交付 | 由下面的可选 Skill 提供 | 这类工作涉及工程文件和持续维护，按项目需要启用 |
 | 需求查询、看板与 CI | 仅对采用对应模板的记录启用 | 查询脚本依赖约定的目录、表格和编号，无法直接查询任意工单 |
-| 版本登记、定制和恢复 | 保留两个 Skill 的目录名和清单格式 | 更新工具用名称定位文件并核对摘要。独立指引由项目直接维护 |
+| 版本登记、定制和恢复 | 保留清单格式，按旧名提示迁移 | 更新工具用名称定位文件并核对摘要。独立指引由项目直接维护 |
 | 评测和回归 | 留在源仓库 | 脚本测试证明工具行为，真实会话检查评审与交付。各项结论见[验证记录](evals/VALIDATION.md) |
 
-## 可选的 Relay 工作流
+## 可选的 wanwan-design 工作流
 
-两个 Skill 合称 Relay（接力）：[relay-onboard](skills/relay-onboard/SKILL.md) 支持从零创建 Spring 项目，或接入已有的 Java、Python、Node 及混合技术栈项目；[relay-change](skills/relay-change/SKILL.md) 按业务能力维护需求、方案和验收。开发规范记录长期约定和模块命令，需求记录本次交付和实际证据。
+[wanwan-onboard](skills/wanwan-onboard/SKILL.md) 支持从零创建 Spring 项目，或接入已有的 Java、Python、Node 及混合技术栈项目；[wanwan-change](skills/wanwan-change/SKILL.md) 按业务能力维护需求、方案和验收。开发规范记录长期约定和模块命令，需求记录本次交付和实际证据。
 
 ## 1. 交付形式
 
 ### Skills 提供什么
 
 ```text
-relay-onboard/
+wanwan-onboard/
   SKILL.md                   接入入口、路径选择、草案与交付要求
   references/
     README.md                覆盖范围、未知技术栈入口与补充方式
@@ -46,7 +46,7 @@ relay-onboard/
     workflow_update.py       预览、同步登记的 Skill，验证失败时恢复
     skill_audit.py           统计入口体积、引用扇出与 front matter 健康
     trigger_eval.py          用标注请求与路由结果计算触发精确率与召回率
-relay-change/
+wanwan-change/
   SKILL.md                   需求、设计、评审、实施与验收
   references/
     design-sections.md       按影响选择技术章节、图示与一致性评审
@@ -65,9 +65,9 @@ relay-change/
 
 | 调用示例 | 选择的路径 | 第一次输出 |
 |---|---|---|
-| “用 relay-onboard 从零创建一个 Spring 后端” | 创建项目 | 目标目录、初始技术选择、拟生成的文件、首个验证目标 |
+| “用 wanwan-onboard 从零创建一个 Spring 后端” | 创建项目 | 目标目录、初始技术选择、拟生成的文件、首个验证目标 |
 | “从零创建一个 Spring 后端，参考现有订单项目” | 创建项目 | 另附参考来源、拟沿用的做法和目标项目需要调整的地方 |
-| “用 relay-onboard 接入这个 Spring 项目” | 接入已有项目 | 探查范围、证据和命令结果、拟复用或更新的文档、待确认项 |
+| “用 wanwan-onboard 接入这个 Spring 项目” | 接入已有项目 | 探查范围、证据和命令结果、拟复用或更新的文档、待确认项 |
 
 先识别目标目录及其内容。已有业务代码或构建文件时走存量接入。用户要创建项目但目标目录已有工程时，列出冲突并确认目标。接入过程按「探查或收集目标 → 给出草案 → 按已确认范围落地 → 验证」进行。缺少明文开发规范时，在实施前请人确认首版项目级约定及必要的模块差异。局部可逆的建议可随设计一次审查。重复调用先识别已有产物，只提出必要的更新。
 
@@ -146,7 +146,7 @@ relay-change/
 
 ## 4. 需求设计与日常开发
 
-对明确的新功能需求，可使用 [relay-change](skills/relay-change/SKILL.md) 记录业务规则、验收和关键决定。按调用入口选用界面、HTTP、CLI、公共库、任务或数据章节。默认位置是 `docs/design/Req-YYYYMMDD-需求名称/design.md`，日期取首次创建设计的本地日期。评审决定写回设计，实际结果由任务或 PR 提供证据。
+对明确的新功能需求，可使用 [wanwan-change](skills/wanwan-change/SKILL.md) 记录业务规则、验收和关键决定。按调用入口选用界面、HTTP、CLI、公共库、任务或数据章节。默认位置是 `docs/design/Req-YYYYMMDD-需求名称/design.md`，日期取首次创建设计的本地日期。评审决定写回设计，实际结果由任务或 PR 提供证据。
 
 ### 设计深度与按需读取
 
@@ -218,9 +218,9 @@ Skill 描述用于选择入口，正文保留范围判断、授权边界、当�
 ## 6. 分发、兼容与扩展
 
 - **分发**：以 Skill 文件夹为主。更新工具的 `--install` 可从确定提交安装、登记版本并补充项目入口，`--doctor` 离线检查接入状态。项目开发规范仍依据实际探查维护。
-- **按需更新**：项目在 `.ai-workflow.json` 登记上游、启用目录、源提交、文件摘要和验证命令，`AGENTS.md` 保留调用入口。收到「更新工作流」时使用更新工具预览，有冲突则整次停止。无冲突时同步已登记的 Skill，验证通过后记录版本，失败时恢复本次修改。中断后通过恢复记录回退。操作说明见 [同步参考](skills/relay-onboard/references/workflow-update.md)。项目开发规范和需求记录由项目维护者管理。
+- **按需更新**：项目在 `.ai-workflow.json` 登记上游、启用目录、源提交、文件摘要和验证命令，`AGENTS.md` 保留调用入口。收到「更新工作流」时使用更新工具预览，有冲突则整次停止。无冲突时同步已登记的 Skill，验证通过后记录版本，失败时恢复本次修改。中断后通过恢复记录回退。操作说明见 [同步参考](skills/wanwan-onboard/references/workflow-update.md)。项目开发规范和需求记录由项目维护者管理。
 - **团队定制**：已登记 Skill 保持上游原样。覆盖层放 `.ai-workflow/overlays/`，预设放 `.ai-workflow/presets/`，扩展放 `.ai-workflow/extensions/`；这些路径不进入安装清单，更新时保留。根入口说明读取顺序，覆盖层与上游语义冲突时停止确认。用 `--register-layer` 登记后，`--doctor` 核对目标技能、被覆盖文件与标题、预设结构和扩展入口；上游改名导致标题消失时要求人工迁移，不静默失效。
-- **改名迁移**：`relay-onboard` / `relay-change` 是当前名称；旧名 `project-onboard` / `change-design` 的清单仍可读取，但更新会停止并提示先按新名安装、再 `--remove` 旧目录。移除要求文件未被本地修改，团队规则先迁入覆盖层。历史评测记录保留旧名，不改写。
+- **改名迁移**：`wanwan-onboard` / `wanwan-change` 是当前名称；两代旧名 `relay-onboard` / `relay-change` 和 `project-onboard` / `change-design` 的清单仍可读取，但更新会停止并提示先按新名安装、再 `--remove` 旧目录。移除要求文件未被本地修改，团队规则先迁入覆盖层。历史评测记录保留旧名，不改写。
 - **覆盖面**：有参考的技术栈写明适用边界和证据；没有参考时按未知技术栈协议探查，不套用其他栈的结论。参考模板和覆盖表随 Skill 分发，团队可补充并经真实项目验证后提交。
 - **只读检查**：看板项目可把 `ci_gate.py` 挂到 PR，检查看板时效、编号结构和本次改动需求的验收安排。它是结构门禁，不运行业务测试，也不证明验收结果已通过；先非阻断运行，再按团队情况设为 required check。
 - **体积审计**：`skill_audit.py` 统计入口 token、可达引用、孤儿文件和 front matter 警告，用于比较版本和控制上下文成本。token 为估算值，不作为计费依据。

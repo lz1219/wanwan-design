@@ -29,7 +29,7 @@
 
 **下一步取决于要验证的问题。** 若要补 DeepSeek 自身的冷接手轨迹，先确认其运行器能从 stdin 接收任务、每次创建新会话、写出最终答复和可核查的工具轨迹，再按[两阶段复跑步骤](#复跑两阶段冷接手)做一对。仓库内已实测的 MXC 配置调用的是 Codex；DeepSeek 的新结果应单独记录模型路由和 runner 版本。
 
-若重点是找出真实交接为何写反月份，优先对照接手者当时看到的汇总、可访问的工作簿和最终任务文字。先确认基线在哪种材料条件下会重现错误，再决定是否调整 `relay-change`。新的观察追加到验证记录，注明可复核的试验、环境和未验证项。[11 月 19 日原稿与复查路径](VALIDATION.md#只在任务内增加回写提示--2026-11-19)
+若重点是找出真实交接为何写反月份，优先对照接手者当时看到的汇总、可访问的工作簿和最终任务文字。先确认基线在哪种材料条件下会重现错误，再决定是否调整 `wanwan-change`。新的观察追加到验证记录，注明可复核的试验、环境和未验证项。[11 月 19 日原稿与复查路径](VALIDATION.md#只在任务内增加回写提示--2026-11-19)
 
 ## 准备试验
 
@@ -115,6 +115,6 @@ python evals/run.py report <基线试验目录> <候选试验目录> --output <�
 两条独立流程，用于回答现有场景覆盖不到的问题：
 
 - [决定接力](decision_relay/README.md)：固定 A 状态，B 改动报表舍入，C 改回并保留历史。评分器检查发票与共享函数未被连带修改、B 快照确实使用 half-even、历史只追加。`calibrate` 用四份手写实现证明评分器能区分对错，不通过就不要花模型运行。`run` 使用与其他评测相同的 runner 配置；测试里用脚本化 runner 验证了正确的 B/C 会通过、直接改共享函数的做法会失败。它尚未接入 `run.py report` 的分组统计。
-- 触发评测：`evals/trigger_cases.jsonl` 是带标注的中文请求集，用 `skills/relay-onboard/scripts/trigger_eval.py` 对实际路由结果计算精确率、召回率和误判。可用 `--predict-command` 或 `--predict-argv` 让本机路由器逐条回答，或用 `--predictions` 读取轨迹导出的结果；同一批 utterance 一一对应。没有模型时可用 `evals/baselines/keyword_router.py` 复现关键词基线，它只验证管线和数据，不代表真实技能路由。没有真实预测时只校验用例，不宣称通过。
+- 触发评测：`evals/trigger_cases.jsonl` 是带标注的中文请求集，用 `skills/wanwan-onboard/scripts/trigger_eval.py` 对实际路由结果计算精确率、召回率和误判。可用 `--predict-command` 或 `--predict-argv` 让本机路由器逐条回答，或用 `--predictions` 读取轨迹导出的结果；同一批 utterance 一一对应。没有模型时可用 `evals/baselines/keyword_router.py` 复现关键词基线，它只验证管线和数据，不代表真实技能路由。没有真实预测时只校验用例，不宣称通过。
 
 两项都不能替代行为验收或整体质量结论。前者的价值在于范围与历史是否守住，后者的价值在于描述是否既可被找到又不过度触发。

@@ -24,18 +24,18 @@
 
 查看[完整发货评审和 Mermaid 流程图](wanwan-design/example.md)。如果只是修正一条报错文案，直接说明要改的文字和范围即可。
 
-## 可选的 Relay 工作流
+## 可选的 wanwan-design 工作流
 
-需要 AI 帮你建立项目约定、分批实施或交接工作时，可按需使用下面两个 Skill。Relay 更新工具只管理已登记的 Skill，独立评审指引需手动更新。
+需要 AI 帮你建立项目约定、分批实施或交接工作时，可按需使用下面两个 Skill。工作流更新工具只管理已登记的 Skill，独立评审指引需手动更新。
 
 | 你要做什么 | 从哪里开始 |
 | --- | --- |
-| 新建 Spring 项目，或接入已有 Java、Python、Node 项目 | [relay-onboard](skills/relay-onboard/SKILL.md) · [接入已有工程](skills/relay-onboard/references/onboarding.md) |
-| 沿用人工设计和工单，讨论方案、实施与验收 | [relay-change](skills/relay-change/SKILL.md) · [复用已有记录](skills/relay-change/references/requirement-lifecycle.md#复用已有记录) |
-| 上次只做了一半，这次需要继续 | [实施与续做](skills/relay-change/references/implementation.md) · [季度月报的两轮设计](examples/quarterly-report/README.md) |
-| 已采用 Relay 需求模板，需要查任务、依赖或维护看板 | [任务与关系查询](skills/relay-change/references/requirement-lifecycle.md#目录与关系) · [看板与 CI](skills/relay-change/references/requirement-lifecycle.md#看板与检查) |
+| 新建 Spring 项目，或接入已有 Java、Python、Node 项目 | [wanwan-onboard](skills/wanwan-onboard/SKILL.md) · [接入已有工程](skills/wanwan-onboard/references/onboarding.md) |
+| 沿用人工设计和工单，讨论方案、实施与验收 | [wanwan-change](skills/wanwan-change/SKILL.md) · [复用已有记录](skills/wanwan-change/references/requirement-lifecycle.md#复用已有记录) |
+| 上次只做了一半，这次需要继续 | [实施与续做](skills/wanwan-change/references/implementation.md) · [季度月报的两轮设计](examples/quarterly-report/README.md) |
+| 已采用 wanwan-change 需求模板，需要查任务、依赖或维护看板 | [任务与关系查询](skills/wanwan-change/references/requirement-lifecycle.md#目录与关系) · [看板与 CI](skills/wanwan-change/references/requirement-lifecycle.md#看板与检查) |
 
-[安装与检查](skills/relay-onboard/references/workflow-update.md#首次安装与检查)需要 Python 3.9+ 和 Git。已登记的项目可查[更新与回退](skills/relay-onboard/references/workflow-update.md#每次更新)和[团队定制](skills/relay-onboard/references/workflow-update.md#团队定制预设与扩展)。仍使用 `project-onboard` 或 `change-design` 的项目需先按[旧名称迁移](skills/relay-onboard/references/workflow-update.md#旧名称迁移)安装新名称的 Skill 并迁移定制。
+[安装与检查](skills/wanwan-onboard/references/workflow-update.md#首次安装与检查)需要 Python 3.9+ 和 Git。已登记的项目可查[更新与回退](skills/wanwan-onboard/references/workflow-update.md#每次更新)和[团队定制](skills/wanwan-onboard/references/workflow-update.md#团队定制预设与扩展)。使用旧版 Skill 的项目需先按[旧名称迁移](skills/wanwan-onboard/references/workflow-update.md#旧名称迁移)安装新名称的 Skill 并迁移定制。
 
 ## 验证与维护
 

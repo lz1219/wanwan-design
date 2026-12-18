@@ -9,8 +9,8 @@
 新项目可以直接安装选定提交，无需手工查文件摘要。从目标项目根目录运行：
 
 ```sh
-python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --source <上游副本> --revision <提交或标签> --install relay-onboard relay-change
-python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --doctor
+python <上游副本>/skills/wanwan-onboard/scripts/workflow_update.py --source <上游副本> --revision <提交或标签> --install wanwan-onboard wanwan-change
+python <上游副本>/skills/wanwan-onboard/scripts/workflow_update.py --doctor
 ```
 
 加 `--dry-run` 可先预览安装，Claude Code 项目加 `--tool claude`。工具从 Git 对象取原始内容，避免检出换行转换，安装与版本登记一起提交或一起回退。已有内容相同的文件可复用，内容不同则整次停止。重复安装同一版本会保留本地修改，已登记的不同版本应走更新。
@@ -23,30 +23,34 @@ python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --doctor
 
 ## 旧名称迁移
 
-两个 Skill 已更名为 `relay-onboard` 和 `relay-change`。旧清单中的 `project-onboard` 与 `change-design` 仍能被 `--doctor` 读取，但普通更新会停止并提示迁移，避免把新 front matter 写进旧目录。
+| 当前名称 | 可识别的旧名称 |
+| --- | --- |
+| `wanwan-onboard` | `relay-onboard`、`project-onboard` |
+| `wanwan-change` | `relay-change`、`change-design` |
 
-1. 先按新名安装同一或更新的确定版本：`--install relay-onboard relay-change`。旧目录仍保留，便于对照。
-2. 把旧目录里的团队修改迁入覆盖层或项目文档。`--remove` 只接受未被改动、且目录中没有未登记文件的技能；有本地修改或额外文件时先审阅、迁移，再恢复或移走。
-3. 移除旧目录：`--remove project-onboard change-design`。工具同时删除旧清单项和引用它们路径的检查，保留项目文档与覆盖层。
-4. 检查 `AGENTS.md`、CI 和团队说明里的旧路径，改为新名；再运行 `--doctor`，确认没有旧名提示。
+使用新版上游副本中的工具。`--install` 会把旧名映射到当前名称，同一 Skill 只传一个名称。已有清单中的旧名会触发 `--doctor` 警告，普通更新会停止，原目录保持不变。
 
-`--remove` 不删除 `AGENTS.md` 中的说明，也不改写需求、开发规范或覆盖层。移除后看板命令若仍指向旧目录，需要手动更新或重新安装。
+1. 先保存包含清单、团队定制和已安装文件的完整项目快照。核对上游地址。如果清单仍登记原仓库地址，先核实仓库迁移和来源，再由维护者同步清单的 `upstream` 与上游副本的 `origin`。工具不会自动接受不同来源。
+2. 按首次安装命令选择含新目录的提交，只安装项目在用的 Skill。沿用原工具类型，例如 Claude Code 需加 `--tool claude`。新旧目录可暂时并存。
+3. 把团队定制迁入新覆盖层或项目文档，更新覆盖层登记、`AGENTS.md`、CI、看板命令和自定义检查中的旧引用。确认新检查可运行，再解除关联旧目录的图层登记。
+4. 仅移除清单中实际存在的旧名。例如原先安装了两个 `relay-*` Skill，可用 `--remove relay-onboard relay-change`。移除会删除对应清单项和引用旧路径的检查。遇到本地修改或额外文件，先核实内容已迁移，再恢复原文件或移走额外文件。
+5. 运行 `--doctor` 核对目录、检查命令和旧名警告，再运行项目验证。操作中断可用 `--rollback` 恢复未完成事务。若要撤销已成功的迁移步骤，请恢复迁移前的完整快照。
 
 ## 已有安装首次登记
 
 项目根目录的 `.ai-workflow.json` 保存上游地址、每个 Skill 的目标目录、源提交、上游文件 SHA-256，以及验证命令。该文件随项目提交。`AGENTS.md` 只保留更新入口，避免重复维护版本号。
 
-1. 获取可信上游的独立 Git 副本，核对 remote 和目标提交。默认上游为 `https://github.com/lz1219/ai-workflow-starter`。凭据交给 Git 凭据管理，不写进 remote、清单或日志。工具读取 Git 对象，不读取副本中尚未提交的修改，也不会自行联网。 更新时使用已检出的目标版本里的更新工具。对于 GitHub 的 HTTPS 仓库地址，末尾可带或省略 `.git`，登记的所有者和仓库名仍需匹配。
+1. 获取可信上游的独立 Git 副本，核对 remote 和目标提交。默认上游为 `https://github.com/lz1219/wanwan-design`。凭据交给 Git 凭据管理，不写进 remote、清单或日志。工具读取 Git 对象，不读取副本中尚未提交的修改，也不会自行联网。 更新时使用已检出的目标版本里的更新工具。对于 GitHub 的 HTTPS 仓库地址，末尾可带或省略 `.git`，登记的所有者和仓库名仍需匹配。
 2. 找到已安装 Skill 的准确源提交，用下面的命令登记。首次登记要求上游文件与已安装文件逐字节一致，额外的项目文件可保留。换行差异也会被报告。存在定制或源版本不明时先核对差异和历史，不把最新提交猜作旧基线。需要重装基线时先另存定制，准确安装后登记，再恢复已审阅的定制。从 Git 导出提交内容可避免检出时的换行转换。
 3. 在清单的 `checks` 中填写已验证的只读检查命令。也可通过 `--checks-file <JSON文件>` 在登记时导入命令数组。没有验证命令时工具允许预览，但拒绝应用更新。
 
 以下示例从目标项目根目录运行。`<上游副本>` 是独立 Git 副本的实际路径，`<已安装源SHA>` 是旧版本提交。
 
 ```sh
-python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --source <上游副本> --revision <已安装源SHA> --register relay-change
+python <上游副本>/skills/wanwan-onboard/scripts/workflow_update.py --source <上游副本> --revision <已安装源SHA> --register wanwan-change
 ```
 
-默认目标为 `.agents/skills/relay-change`。Claude Code 项目加 `--target .claude/skills/relay-change`。其他 Skill 分别登记，目前每个名称只登记一个目标目录。
+默认目标为 `.agents/skills/wanwan-change`。Claude Code 项目加 `--target .claude/skills/wanwan-change`。其他 Skill 分别登记，目前每个名称只登记一个目标目录。
 
 采用需求看板的项目可在清单中设置：
 
@@ -54,7 +58,7 @@ python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --source <
 "checks": [
   {
     "cwd": ".",
-    "argv": ["{python}", ".agents/skills/relay-change/scripts/requirements.py", "--check"],
+    "argv": ["{python}", ".agents/skills/wanwan-change/scripts/requirements.py", "--check"],
     "timeout": 120
   }
 ]
@@ -70,8 +74,8 @@ python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --source <
 4. 记录更新结果、检查结果和保留的定制，按项目流程提交。不要将“更新工具成功”描述为业务功能验收通过。
 
 ```sh
-python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --source <上游副本> --revision <目标SHA>
-python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --source <上游副本> --revision <目标SHA> --apply
+python <上游副本>/skills/wanwan-onboard/scripts/workflow_update.py --source <上游副本> --revision <目标SHA>
+python <上游副本>/skills/wanwan-onboard/scripts/workflow_update.py --source <上游副本> --revision <目标SHA> --apply
 ```
 
 项目目录可用 `--project <项目根目录>` 指定。重复更新到同一提交且无新变化时不写文件。
@@ -91,11 +95,11 @@ python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --source <
 覆盖层开头声明目标技能和被覆盖的小节，再登记；预设和扩展也可登记，便于 `--doctor` 统一核对：
 
 ```sh
-python .agents/skills/relay-onboard/scripts/workflow_update.py --register-layer overlay .ai-workflow/overlays/relay-change.md
-python .agents/skills/relay-onboard/scripts/workflow_update.py --register-layer preset .ai-workflow/presets/java-spring-team.json
-python .agents/skills/relay-onboard/scripts/workflow_update.py --register-layer extension .ai-workflow/extensions/db
-python .agents/skills/relay-onboard/scripts/workflow_update.py --doctor
-python .agents/skills/relay-onboard/scripts/workflow_update.py --unregister-layer .ai-workflow/overlays/relay-change.md
+python .agents/skills/wanwan-onboard/scripts/workflow_update.py --register-layer overlay .ai-workflow/overlays/wanwan-change.md
+python .agents/skills/wanwan-onboard/scripts/workflow_update.py --register-layer preset .ai-workflow/presets/java-spring-team.json
+python .agents/skills/wanwan-onboard/scripts/workflow_update.py --register-layer extension .ai-workflow/extensions/db
+python .agents/skills/wanwan-onboard/scripts/workflow_update.py --doctor
+python .agents/skills/wanwan-onboard/scripts/workflow_update.py --unregister-layer .ai-workflow/overlays/wanwan-change.md
 ```
 
 `--doctor` 核对：覆盖层目标技能已安装；`covers` 指向的文件存在；`#标题` 在当前上游 Skill 中仍存在；预设包含 `name`、`stack`、`runtime`、`build.commands` 和 `conventions`；扩展目录有 `SKILL.md`，front matter 名称与目录一致。上游移除或改名被覆盖的小节时报告错误，要求人工迁移，而不是静默失效。它不判断覆盖层规则写得好不好，也不执行其中的命令。
@@ -107,8 +111,8 @@ python .agents/skills/relay-onboard/scripts/workflow_update.py --unregister-laye
 安装后可离线核对两个成本项，不需要模型或网络：
 
 ```sh
-python .agents/skills/relay-onboard/scripts/skill_audit.py --strict
-python .agents/skills/relay-onboard/scripts/trigger_eval.py --cases <用例.jsonl> --predict-command "<本机路由命令> {utterance}" --output <预测.jsonl>
+python .agents/skills/wanwan-onboard/scripts/skill_audit.py --strict
+python .agents/skills/wanwan-onboard/scripts/trigger_eval.py --cases <用例.jsonl> --predict-command "<本机路由命令> {utterance}" --output <预测.jsonl>
 ```
 
 - `skill_audit.py` 统计每个 `SKILL.md` 的入口 token、可达 reference、孤儿文件和 front matter 警告。token 为估算值，只用于版本间比较。
@@ -121,7 +125,7 @@ python .agents/skills/relay-onboard/scripts/trigger_eval.py --cases <用例.json
 写入过程中有 `.ai-workflow-transaction.json` 恢复记录。成功或回退完成后自动移除，不提交该文件。若进程被强制终止，下次更新会停止并提示恢复：
 
 ```sh
-python <上游副本>/skills/relay-onboard/scripts/workflow_update.py --rollback
+python <上游副本>/skills/wanwan-onboard/scripts/workflow_update.py --rollback
 ```
 
 恢复前会核对所有涉及文件。若中断后有人修改了这些文件，工具保留记录和文件并报告冲突，避免覆盖后来的修改。先审阅并另存需要保留的内容，再恢复。同步期间避免其他进程编辑同一 Skill。回退可能留下空目录，不影响文件内容或登记版本。

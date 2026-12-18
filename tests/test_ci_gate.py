@@ -8,8 +8,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GATE = ROOT / "skills/relay-change/scripts/ci_gate.py"
-REQUIREMENTS = ROOT / "skills/relay-change/scripts/requirements.py"
+GATE = ROOT / "skills/wanwan-change/scripts/ci_gate.py"
+REQUIREMENTS = ROOT / "skills/wanwan-change/scripts/requirements.py"
 
 DESIGN = """---
 title: "导出"

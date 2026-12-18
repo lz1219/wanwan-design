@@ -1,5 +1,5 @@
 ---
-target: relay-change
+target: wanwan-change
 covers:
   - references/implementation.md#验收证据
 ---
@@ -22,7 +22,7 @@ covers:
 
 说明本文件是替换、补充还是限定上游的哪一节。例如：
 
-- 替换 `relay-change/references/implementation.md` 的「验收证据」小节。
+- 替换 `wanwan-change/references/implementation.md` 的「验收证据」小节。
 - 补充 Java 项目的日志与脱敏约定。
 - 限定“高风险设计”在本团队的适用范围。
 
