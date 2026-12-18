@@ -2,7 +2,17 @@
 
 在动手改代码前，让 AI 核对现有实现和业务原件，画出这次变更影响的路径，告诉你还需要决定什么。
 
-## 快速开始
+## 选一个入口
+
+| 你现在要做什么 | 从哪里开始 | 项目里会增加什么 |
+| --- | --- | --- |
+| 先评审一项需求 | [轻量评审](#轻量评审)，不用安装工具 | `AGENTS.md` 中一个小节 |
+| 接入工程或分批开发 | [按需安装 Skill](#按需安装-skill)，安装工具需要 Python 3.9+ 和 Git | 所选 Skill、入口说明和 `.ai-workflow.json` |
+| 团队决定使用任务看板和结构检查 | [启用看板](skills/wanwan-change/references/requirement-lifecycle.md#首次启用看板)，需要 `wanwan-change` | 选定需求的设计、任务和生成的索引，CI 可选 |
+
+已有工单可以一直沿用。安装 Skill 不会自动创建需求目录或启用 CI。
+
+## 轻量评审
 
 1. 打开 [wanwan-design 评审指引](wanwan-design/AGENTS.md)，把整个小节追加到**目标项目根目录**的 `AGENTS.md`，保留项目原有约定。如果还没有该文件，直接复制这份指引即可。
 2. 在支持 `AGENTS.md` 的开发工具里，从目标项目开启新会话。给出工单或需求，像这样提问。
@@ -24,9 +34,9 @@
 
 查看[完整发货评审和 Mermaid 流程图](wanwan-design/example.md)。如果只是修正一条报错文案，直接说明要改的文字和范围即可。
 
-## 可选的 wanwan-design 工作流
+## 按需安装 Skill
 
-需要 AI 帮你建立项目约定、分批实施或交接工作时，可按需使用下面两个 Skill。工作流更新工具只管理已登记的 Skill，独立评审指引需手动更新。
+[安装与检查](skills/wanwan-onboard/references/workflow-update.md#首次安装与检查)支持单独安装或组合安装。只做需求开发时选 `wanwan-change` 即可。更新工具只同步已登记的 Skill，独立评审指引由项目手动维护。
 
 | 你要做什么 | 从哪里开始 |
 | --- | --- |
@@ -35,7 +45,7 @@
 | 上次只做了一半，这次需要继续 | [实施与续做](skills/wanwan-change/references/implementation.md) · [季度月报的两轮设计](examples/quarterly-report/README.md) |
 | 已采用 wanwan-change 需求模板，需要查任务、依赖或维护看板 | [任务与关系查询](skills/wanwan-change/references/requirement-lifecycle.md#目录与关系) · [看板与 CI](skills/wanwan-change/references/requirement-lifecycle.md#看板与检查) |
 
-[安装与检查](skills/wanwan-onboard/references/workflow-update.md#首次安装与检查)需要 Python 3.9+ 和 Git。已登记的项目可查[更新与回退](skills/wanwan-onboard/references/workflow-update.md#每次更新)和[团队定制](skills/wanwan-onboard/references/workflow-update.md#团队定制预设与扩展)。使用旧版 Skill 的项目需先按[旧名称迁移](skills/wanwan-onboard/references/workflow-update.md#旧名称迁移)安装新名称的 Skill 并迁移定制。
+已登记的项目可查[更新与回退](skills/wanwan-onboard/references/workflow-update.md#每次更新)和[团队定制](skills/wanwan-onboard/references/workflow-update.md#团队定制预设与扩展)。清单中仍有旧名称的项目需先按[旧名称迁移](skills/wanwan-onboard/references/workflow-update.md#旧名称迁移)安装新名称的 Skill 并迁移定制。
 
 ## 验证与维护
 

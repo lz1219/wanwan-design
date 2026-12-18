@@ -6,14 +6,36 @@
 
 ## 首次安装与检查
 
-新项目可以直接安装选定提交，无需手工查文件摘要。从目标项目根目录运行：
+准备一个可信的上游 Git 副本，核对 `origin` 和当前提交。从**目标项目根目录**运行。下面的 PowerShell 示例只安装需求开发用的 `wanwan-change`。把第一行路径改成上游副本的实际位置。
 
-```sh
-python <上游副本>/skills/wanwan-onboard/scripts/workflow_update.py --source <上游副本> --revision <提交或标签> --install wanwan-onboard wanwan-change
-python <上游副本>/skills/wanwan-onboard/scripts/workflow_update.py --doctor
+```powershell
+$source = 'D:\Tools\wanwan-design'
+$tool = Join-Path $source 'skills/wanwan-onboard/scripts/workflow_update.py'
+$revision = git -C $source rev-parse HEAD
+python -X utf8 -B $tool --source $source --revision $revision --install wanwan-change --dry-run
 ```
 
-加 `--dry-run` 可先预览安装，Claude Code 项目加 `--tool claude`。工具从 Git 对象取原始内容，避免检出换行转换，安装与版本登记一起提交或一起回退。已有内容相同的文件可复用，内容不同则整次停止。重复安装同一版本会保留本地修改，已登记的不同版本应走更新。
+预览无冲突后，在同一会话安装并检查。
+
+```powershell
+python -X utf8 -B $tool --source $source --revision $revision --install wanwan-change
+python -X utf8 -B $tool --doctor
+```
+
+在 Bash 中可用以下等价命令，先替换第一行路径，核对预览后再执行最后两行。
+
+```sh
+source_dir=/path/to/wanwan-design
+tool="$source_dir/skills/wanwan-onboard/scripts/workflow_update.py"
+revision=$(git -C "$source_dir" rev-parse HEAD)
+python3 -B "$tool" --source "$source_dir" --revision "$revision" --install wanwan-change --dry-run
+python3 -B "$tool" --source "$source_dir" --revision "$revision" --install wanwan-change
+python3 -B "$tool" --doctor
+```
+
+只接入工程时，两处改用 `--install wanwan-onboard`。需要两者时使用 `--install wanwan-onboard wanwan-change`。默认写到 `.agents/skills/`，Claude Code 在预览和安装命令中都加 `--tool claude`，写到 `.claude/skills/`。只装 `wanwan-change` 时，从上游副本运行安装器即可。
+
+工具从 Git 对象取原始内容，避免检出换行转换，安装与版本登记一起提交或一起回退。已有内容相同的文件可复用，内容不同则整次停止。重复安装同一版本会保留本地修改，已登记的不同版本应走更新。
 
 安装会保留原有 AGENTS.md 并追加工作流入口；Claude Code 另在 CLAUDE.md 追加引用。默认配置工作流脚本的启动检查，识别到本工具生成的需求看板时增加看板检查。启动检查只证明脚本能运行，项目验收命令仍按实际约定补充，可用 `--checks-file` 提供完整检查数组。
 

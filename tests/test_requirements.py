@@ -305,6 +305,15 @@ class RequirementsTests(unittest.TestCase):
         self.assertIn("完成时须记录", result.stderr)
         self.assertIn("阻塞时须记录", result.stderr)
 
+    def test_empty_project_explains_optional_board_without_creating_files(self):
+        for args in (("--next",), ("--impact", "mail")):
+            with self.subTest(args=args):
+                result = self.run_board(self.project, *args)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("design.md", result.stderr)
+                self.assertIn("原工单", result.stderr)
+                self.assertFalse(self.design_root.exists())
+
     def test_next_project_samples_across_requirements_and_reports_missing_tasks(self):
         self.add_design("a", rows="\n".join(
             f"| T{i} | 项目{i} | 进行中 | — | — | — |" for i in range(1, 15)))
