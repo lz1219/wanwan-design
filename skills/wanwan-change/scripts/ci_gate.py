@@ -127,7 +127,7 @@ def main():
         print(f"基准：{base}")
         for result in results:
             print(f"[{'通过' if result['ok'] else '失败'}] {result['name']}")
-            if not result["ok"] and result["output"]:
+            if result["output"] and (not result["ok"] or result["name"] == "check"):
                 print(result["output"])
         if ok:
             print("需求结构、看板与本次改动需求的验收安排均通过。")

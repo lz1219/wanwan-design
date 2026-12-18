@@ -207,6 +207,66 @@ class RequirementsTests(unittest.TestCase):
                 "| 编号 | 计划任务 | 状态 | 验收项 | 实际完成内容 | 证据或交接 |\n"
                 "|---|---|---|---|---|---|\n" + rows, encoding="utf-8")
 
+    def test_global_next_starts_with_project_guidance_not_a_random_sample(self):
+        self.add_design("export", rows="\n".join(
+            f"| T{i} | 导出{i} | 进行中 | — | — | 证据{i} |" for i in range(1, 9)))
+        self.board.write_text(
+            "# 需求看板\n\n## 本轮安排\n先核对 T8 导出版本。\n"
+            + "[交接](export/tasks.md#长锚点)" * 48 + "\n开发缺口见 T6。\n"
+            "```\n<!-- ai-workflow:board -->\n仅为示例\n```\n"
+            "<!-- ai-workflow:board -->\n生成的旧摘要\n<!-- /ai-workflow:board -->\n",
+            encoding="utf-8-sig")
+        before = self.board.read_bytes()
+        out = self.run_board(self.project, "--next").stdout
+        self.assertIn("先核对 T8 导出版本", out)
+        self.assertIn("开发缺口见 T6", out)
+        self.assertLess(out.index("先核对"), out.index("导出1"))
+        self.assertIn("共 8 项，展示 5 项", out)
+        for hidden in ("生成的旧摘要", "仅为示例", "证据1"):
+            self.assertNotIn(hidden, out)
+        scoped = self.run_board(self.project, "--next", "export").stdout
+        self.assertNotIn("先核对", scoped)
+        self.assertIn("证据1", scoped)
+        self.assertEqual(before, self.board.read_bytes())
+
+    def test_next_limits_board_excerpt_and_ignores_generated_only_board(self):
+        self.add_design("a", rows="| T1 | 验证 | 待办 | — | — | — |")
+        self.run_board(self.project, "--write")
+        self.assertNotIn("看板摘录", self.run_board(self.project, "--next").stdout)
+        self.board.write_text("优先核对版本\n" + "详细背景" * 1000 + "\n"
+                              + self.board.read_text(encoding="utf-8"), encoding="utf-8")
+        out = self.run_board(self.project, "--next").stdout
+        self.assertIn("优先核对版本", out)
+        self.assertIn("截断", out)
+        self.assertLess(len(out), 1500)
+
+    def test_scoped_next_reads_current_handoff_before_sampling_tasks(self):
+        self.add_design("mail", rows="| T1 | 验证 | 进行中 | — | 模拟成功 | 待实测 |")
+        path = self.design_root / "mail/tasks.md"
+        path.write_text("# 任务看板\n\n**当前交接** 修复尚未部署。\n" +
+                        path.read_text(encoding="utf-8"), encoding="utf-8")
+        result = self.run_board(self.project, "--next", "mail")
+        self.assertIn("修复尚未部署", result.stdout)
+        self.assertLess(result.stdout.index("修复尚未部署"), result.stdout.index("模拟成功"))
+        self.assertEqual(result.stdout.count("模拟成功"), 1)
+
+    def test_check_warns_about_task_headings_missing_from_table_without_rewriting(self):
+        self.add_design("a", rows="| T1 | 修复 | 进行中 | — | — | — |")
+        self.run_board(self.project, "--write")
+        path = self.design_root / "a/tasks.md"
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write("\n## T1 复验\n引用 T12\n```md\n## T23 示例\n```\n### T19 新增修复\n")
+        before = path.read_bytes()
+        for mode in ("--check", "--next", "--write"):
+            result = self.run_board(self.project, mode)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("tasks.md:9", result.stderr)
+            self.assertIn("T19 未列入任务表", result.stderr)
+            self.assertNotIn("T1 ", result.stderr)
+            self.assertNotIn("T12", result.stderr)
+            self.assertNotIn("T23", result.stderr)
+        self.assertEqual(before, path.read_bytes())
+
     def test_phases_surface_late_defect_and_keep_waiting_work_separate(self):
         rows = [f"| T{i} | 账号{i} | 进行中 | AC-1 | 已实现 | 【待业务验收】双账号 |"
                 for i in range(1, 7)]

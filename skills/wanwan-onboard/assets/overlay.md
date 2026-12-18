@@ -1,7 +1,7 @@
 ---
 target: wanwan-change
 covers:
-  - references/implementation.md#验收证据
+  - references/implementation.md#证据、阻塞和交接
 ---
 
 # 团队工作流覆盖层

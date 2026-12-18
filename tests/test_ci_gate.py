@@ -99,6 +99,13 @@ class CiGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("均通过", result.stdout)
 
+    def test_gate_shows_task_heading_notes_without_failing_valid_tables(self):
+        with (self.requirement / "tasks.md").open("a", encoding="utf-8") as stream:
+            stream.write("\n## T9 待复查\n")
+        result = self.run_gate("--all")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("T9 未列入任务表", result.stdout)
+
     def test_uncovered_acceptance_item_fails(self):
         design = (self.requirement / "design.md").read_text(encoding="utf-8")
         design = design.replace(

@@ -382,7 +382,7 @@ def install(project, source, revision, manifest, before_manifest, args):
             continue
         body = ("\n" + ENTRY_MARKER + "\n## AI 工作流\n\n"
                 "安装位置、源版本与检查命令见 `.ai-workflow.json`。按任务需要读取其中登记的 Skill。\n"
-                "局部修复保留简短计划和验证记录；若清单启用 wanwan-change，需要独立设计时读取其约定。\n"
+                "局部修复直接复现和验证。接手先看项目目标、当前交接和实际版本，沿用已有设计与任务。\n"
                 "收到“检查工作流”或“更新工作流”时，从登记上游的独立副本使用 workflow_update.py，\n"
                 "先运行 --doctor；更新先预览确定提交，确认无冲突后按已授权范围应用并验证。\n"
                 "<!-- /ai-workflow -->\n") if relative == "AGENTS.md" else "\n" + ENTRY_MARKER + "\n@AGENTS.md\n<!-- /ai-workflow -->\n"

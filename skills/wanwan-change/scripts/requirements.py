@@ -123,7 +123,7 @@ def read_design(path, *, review=False, lines=None):
         criteria, verification = acceptance_data(lines)
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
-    metadata["tasks"] = read_tasks(path.with_name("tasks.md"), criteria.keys())
+    metadata["tasks"], metadata["task_notes"] = read_tasks(path.with_name("tasks.md"), criteria.keys())
     if review:
         metadata["criteria"] = criteria
         metadata["coverage_warnings"] = review_coverage(criteria.keys(), verification, metadata["tasks"])
@@ -132,8 +132,9 @@ def read_design(path, *, review=False, lines=None):
 
 def read_tasks(path, acceptance_ids):
     if not path.is_file():
-        return None
-    rows = [table_cells(line) for line in visible_lines(path.read_text(encoding="utf-8-sig").splitlines())]
+        return None, []
+    lines = list(visible_lines(path.read_text(encoding="utf-8-sig").splitlines()))
+    rows = [table_cells(line) for line in lines]
     header = table_cells(TASK_HEADER)
     headers = [index for index, cells in enumerate(rows) if cells == header]
     if not headers:
@@ -231,7 +232,14 @@ def read_tasks(path, acceptance_ids):
     if errors:
         by_line = sorted(errors, key=lambda error: error[0])
         raise ValueError("\n".join(f"{path}:{index + 1}: {message}" for index, message in by_line))
-    return tasks
+    # A heading may also refer to a historical or external task. Never infer a row from it.
+    notes = []
+    for number, line in enumerate(lines, 1):
+        match = re.match(r"^#{1,6}\s+(T[1-9]\d*)(?=\s|[：:]|$)", line)
+        if match and match[1] not in seen:
+            notes.append(f"{path}:{number}: 提示：标题中的 {match[1]} 未列入任务表，"
+                         "看板不会统计。若是本需求的任务，请更新原行或补入表内。")
+    return tasks, notes
 
 
 def review_coverage(criteria, verification, tasks):
@@ -572,9 +580,44 @@ def handoff_lines(name, tasks):
     return lines
 
 
-def next_tasks(designs, name):
+def link_labels(text):
+    """Keep the label when quoting Markdown away from its source directory."""
+    return re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+
+
+def handoff_intro(root, name):
+    """Quote the authored preamble, excluding generated content and task rows."""
+    path = root / name / "tasks.md" if name else root / "README.md"
+    if not path.is_file():
+        return []
+    label = "任务交接" if name else "项目看板"
+    header = table_cells(TASK_HEADER)
+    lines = []
+    remaining = 900
+    for line in visible_lines(path.read_text(encoding="utf-8-sig").splitlines()):
+        if line in (BOARD_START, BOARD_END, BOARD_SOURCE) or table_cells(line) == header:
+            break
+        if not line or line.startswith("# "):
+            continue
+        line = link_labels(line)
+        if len(line) > remaining:
+            if not lines:
+                lines.append(line[:remaining])
+            lines.append("…（截断，详见原文）")
+            break
+        lines.append(line)
+        remaining -= len(line) + 1
+    if not lines:
+        return []
+    source = path.relative_to(root).as_posix()
+    return [f"{label}摘录 · docs/design/{source}（请核对适用版本）", *lines, ""]
+
+
+def next_tasks(designs, name, root):
     scope = {name: designs[name]} if name else designs
-    lines = ["接手候选 · 先核对任务交接和前置条件，顺序不代表授权或发布优先级。"]
+    lines = handoff_intro(root, name)
+    hint = "用 --open 查看全部未完任务。" if name else "用 --next 需求目录名 核对交接和证据。"
+    lines.append("接手候选 · 任务抽样不代表优先级。" + hint)
     counts = Counter(t["status"] for d in scope.values() for t in d["tasks"] or [])
     missing = [k for k, d in scope.items() if d["tasks"] is None]
     if missing:
@@ -592,9 +635,15 @@ def next_tasks(designs, name):
         if not items:
             lines.append(f"暂无{label}任务。")
             continue
-        lines.append(f"{label}任务（{total}）")
+        summary = f"共 {total} 项，展示 {len(items)} 项" if total > len(items) else str(total)
+        lines.append(f"{label}任务（{summary}）")
         for key, task in items:
-            lines.append(f"docs/design/{key}/tasks.md:{task['line']}  {task_lines(task)}")
+            if not name and label == "候选":
+                phase = task["phase"] or task["status"]
+                detail = f"{task['status']} {task['id']}  {preview(task['plan'])}（{phase}）"
+            else:
+                detail = task_lines(task)
+            lines.append(f"docs/design/{key}/tasks.md:{task['line']}  {detail}")
             if designs[key]["depends_on"]:
                 prerequisites[key] = designs[key]["depends_on"]
         if total > len(items):
@@ -617,8 +666,7 @@ def task_item(name, metadata, task, *, compact=False):
 
 
 def preview(text, limit=54):
-    # Relative links belong to the original task file, not the board.
-    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text).replace("`", "")
+    text = link_labels(text).replace("`", "")
     return table_text(text if len(text) <= limit else text[:limit] + "…")
 
 
@@ -812,6 +860,11 @@ def main():
                 print(f"{args.review}: 验收项均已安排任务或验证；此检查不代表验收通过。")
             return 0
         designs = load_designs(root)
+        if args.check or args.write or args.next is not None:
+            for key, metadata in designs.items():
+                if not args.next or args.next == key:
+                    for note in metadata["task_notes"]:
+                        print(note, file=sys.stderr)
         if args.phase is not None:
             sys.stdout.reconfigure(encoding="utf-8")
             print(phase_view(designs, args.phase))
@@ -827,7 +880,7 @@ def main():
             if (target or args.impact is not None) and target not in designs:
                 raise ValueError(f"未找到需求目录：{target}")
             sys.stdout.reconfigure(encoding="utf-8")
-            print(impact(designs, target) if args.impact is not None else next_tasks(designs, target))
+            print(impact(designs, target) if args.impact is not None else next_tasks(designs, target, root))
             return 0
         content = render_board(designs, (root.parent / "project.md").is_file())
         if args.write or args.check:
