@@ -15,8 +15,10 @@ import sys
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.parse import quote, unquote
 
+import numbering as ids
 
-RELATIONS = ("depends_on", "follows", "related")
+
+RELATIONS = ids.FIELDS
 TASK_HEADER = "| 编号 | 计划任务 | 状态 | 验收项 | 实际完成内容 | 证据或交接 |"
 TASK_STATES = ("待办", "进行中", "阻塞", "完成", "取消")
 EMPTY_CELLS = {"", "—", "-"}
@@ -67,7 +69,7 @@ def table_cells(line):
     return [cell.strip() for cell in cells]
 
 
-def acceptance_data(lines):
+def acceptance_data(lines, *, numbered=False):
     criteria = {}
     verification = set()
     references = set()
@@ -81,7 +83,10 @@ def acceptance_data(lines):
         if not cells:
             in_verification_table = False
             continue
-        criterion = cells[0] if re.fullmatch(r"AC-\d+", cells[0]) else None
+        criterion = cells[0] if ids.AC.fullmatch(cells[0]) else None
+        if numbered and (ACCEPTANCE_SECTION.fullmatch(section) or in_verification_table):
+            if cells[0].startswith("AC") and not criterion:
+                raise ValueError(f"验收编号无效：{cells[0]}")
         if ACCEPTANCE_SECTION.fullmatch(section):
             if criterion:
                 if criterion in criteria:
@@ -122,10 +127,11 @@ def read_design(path, *, review=False, lines=None):
         if len(references) != len(set(references)):
             raise ValueError(f"{path}: {field} 含重复引用")
     try:
-        criteria, verification = acceptance_data(lines)
+        criteria, verification = acceptance_data(lines, numbered="requirement_id" in metadata)
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
     metadata["tasks"], metadata["task_notes"] = read_tasks(path.with_name("tasks.md"), criteria.keys())
+    ids.check_owner(path.parent.name, metadata, criteria)
     if review:
         metadata["criteria"] = criteria
         metadata["coverage_warnings"] = review_coverage(criteria.keys(), verification, metadata["tasks"])
@@ -168,7 +174,7 @@ def read_tasks(path, acceptance_ids):
                 first_row += 1
             else:
                 report(start, "缺少任务表分隔行。表头下一行填写六列分隔符，如 |---|---|---|---|---|---|")
-                if separator and re.fullmatch(r"T[1-9]\d*", separator[0]):
+                if separator and ids.TASK.fullmatch(separator[0]):
                     first_row -= 1
         for index in range(first_row, len(rows)):
             if rows[index] is None or rows[index] == header:
@@ -179,7 +185,7 @@ def read_tasks(path, acceptance_ids):
     seen = set()
     for index, cells in enumerate(rows):
         if index not in table_rows:
-            if not cells or not re.fullmatch(r"T[1-9]\d*", cells[0]):
+            if not cells or not ids.TASK.fullmatch(cells[0]):
                 continue
             report(index, f"{cells[0]} 位于标准任务表之外，请移回表内并移除行间空行")
             if len(cells) != 6:
@@ -191,8 +197,8 @@ def read_tasks(path, acceptance_ids):
             report(index, "分隔行须紧跟表头，请移除错位或重复的分隔行")
             continue
         task_id, plan, status, acceptance, result, evidence = cells
-        if not re.fullmatch(r"T[1-9]\d*", task_id):
-            report(index, f"任务编号无效：{task_id!r}。请采用 T1、T2 等格式")
+        if not ids.TASK.fullmatch(task_id):
+            report(index, f"任务编号无效：{task_id!r}。请沿用本需求的编号格式，如 T000000-1（旧表 T1）")
         elif task_id in seen:
             report(index, f"重复任务编号：{task_id}。每个任务编号只应使用一次")
         else:
@@ -202,10 +208,10 @@ def read_tasks(path, acceptance_ids):
         if status not in TASK_STATES:
             report(index, f"{task_id} 的状态无效：{status!r}。状态栏只填{'、'.join(TASK_STATES)}之一")
         references = set(re.split(r"[、,，]\s*", acceptance)) if acceptance not in EMPTY_CELLS else set()
-        malformed = {ref for ref in references if not re.fullmatch(r"AC-\d+", ref)}
+        malformed = {ref for ref in references if not ids.AC.fullmatch(ref)}
         if malformed:
             invalid = "、".join(repr(ref) for ref in sorted(malformed))
-            report(index, f"{task_id} 的验收项格式无效：{invalid}。逐项填写设计中的编号，如 AC-1、AC-2，回归说明写入实际完成内容或证据栏")
+            report(index, f"{task_id} 的验收项格式无效：{invalid}。逐项填写设计中的编号，如 AC000000-1（旧表 AC-1），回归说明写入实际完成内容或证据栏")
         unknown = references - malformed - acceptance_ids
         if unknown:
             report(index, f"{task_id} 引用了未知验收项：{'、'.join(sorted(unknown))}。请核对 design.md 中的已定义编号")
@@ -237,7 +243,7 @@ def read_tasks(path, acceptance_ids):
     # A heading may also refer to a historical or external task. Never infer a row from it.
     notes = []
     for number, line in enumerate(lines, 1):
-        match = re.match(r"^#{1,6}\s+(T[1-9]\d*)(?=\s|[：:]|$)", line)
+        match = re.match(r"^#{1,6}\s+(" + ids.TASK.pattern + r")(?=\s|[：:]|$)", line)
         if match and match[1] not in seen:
             notes.append(f"{path}:{number}: 提示：标题中的 {match[1]} 未列入任务表，"
                          "看板不会统计。若是本需求的任务，请更新原行或补入表内。")
@@ -246,13 +252,13 @@ def read_tasks(path, acceptance_ids):
 
 def review_coverage(criteria, verification, tasks):
     if not criteria:
-        return ["未识别「需求与验收」中的 AC-* 条目，请核对设计范围和表格。"]
+        return ["未识别「需求与验收」中的验收条目，请核对设计范围和表格。"]
     for task in tasks or []:
         if task["status"] != "取消":
             verification.update(task["acceptance"])
     return [
         f"{criterion} 缺少关联任务或验证安排，请补充任务、手工验证、历史证据或延期安排。"
-        for criterion in sorted(criteria - verification, key=lambda value: (int(value[3:]), value))
+        for criterion in sorted(criteria - verification, key=lambda value: (int(value.split("-")[-1]), value))
     ]
 
 
@@ -272,9 +278,12 @@ def review_changes(project, design, base, current):
     if entry:
         object_id = entry.split(b"\t", 1)[0].split()[2].decode()
         previous, _ = acceptance_data(git("cat-file", "blob", object_id).decode("utf-8-sig").splitlines())
+    if current.get("requirement_id"):
+        serial = current["requirement_id"][4:]
+        previous = {key.replace("AC-", f"AC{serial}-"): v for key, v in previous.items()}
     criteria = current["criteria"]
     changes = []
-    for key in sorted(previous.keys() | criteria.keys(), key=lambda k: (int(k[3:]), k)):
+    for key in sorted(previous.keys() | criteria.keys(), key=lambda k: (int(k.split("-")[-1]), k)):
         if previous.get(key) == criteria.get(key):
             continue
         old = " / ".join(previous[key]) if key in previous else "（基准无此项）"
@@ -294,6 +303,8 @@ def load_designs(root):
             errors.append(str(error))
     if errors:
         raise ValueError("\n".join(errors))
+    ids.resolve_relations(designs)
+    ids.sequence(root, designs)
     for name, metadata in designs.items():
         for field in RELATIONS:
             for reference in metadata[field]:
@@ -319,7 +330,9 @@ def table_text(value):
 
 
 def design_link(name, designs):
-    return f"[{table_text(designs[name]['title'])}]({quote(name, safe='')}/design.md)"
+    prefix = designs[name].get("requirement_id", "")
+    prefix = prefix + " " if prefix else ""
+    return f"[{prefix}{table_text(designs[name]['title'])}]({quote(name, safe='')}/design.md)"
 
 
 def current_status(tasks):
@@ -360,7 +373,7 @@ def search_candidate(path, match):
         if not hit:
             continue
         cells = table_cells(line) if in_acceptance else None
-        is_ac = cells and re.fullmatch(r"AC-\d+", cells[0])
+        is_ac = cells and ids.AC.fullmatch(cells[0])
         start = max(0, hit.start() - 45)
         snippet = ("…" if start else "") + line[start:start + 140]
         if start + 140 < len(line):
@@ -416,7 +429,7 @@ def search_designs(root, query):
     if not root.is_dir():
         raise ValueError(f"未找到需求根目录：{root}")
     keyword = re.escape(query)
-    if re.fullmatch(r"(?:AC-|T)\d+", query, re.IGNORECASE):
+    if any(p.fullmatch(query.upper()) for p in (ids.REQ, ids.AC, ids.TASK)):
         keyword = rf"(?<![A-Za-z0-9]){keyword}(?![A-Za-z0-9])"
     match = re.compile(keyword, re.IGNORECASE).search
     hits, errors = [], []
@@ -503,7 +516,7 @@ def audit(designs):
     return "\n".join(lines)
 
 
-def reference_hits(root, name):
+def reference_hits(root, name, rid=None):
     """Literal directory references in project Markdown, not a full link parser."""
     for folder in (root.parent, root.parent.parent):
         paths = folder.rglob("*.md") if folder == root.parent else folder.glob("*.md")
@@ -511,7 +524,7 @@ def reference_hits(root, name):
             if root / name in path.parents or path.is_symlink():
                 continue
             for n, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
-                if name in unquote(line):
+                if name in unquote(line) or (rid and rid in unquote(line)):
                     yield f"{path.relative_to(root.parent.parent).as_posix()}:{n}"
 
 
@@ -520,7 +533,7 @@ def lifecycle_preview(root, designs, name, target):
         raise ValueError("请指定已有且不同的需求目录")
     source = designs[name]
     lines = [impact(designs, name), "引用线索（根目录与 docs 的 Markdown 字面匹配，含生成索引，需人工核实）"]
-    lines.extend(reference_hits(root, name))
+    lines.extend(reference_hits(root, name, source.get("requirement_id")))
     if source.get("archived"):
         lines.append(archive_label(source))
     if target is not None:
@@ -564,7 +577,10 @@ def set_archive(root, name, restore, target):
         if read_design(path).get("archived") is not True:
             raise ValueError("只恢复已归档需求")
     else:
-        validate_archives(archive_plan(load_designs(root), name, target))
+        designs = load_designs(root)
+        validate_archives(archive_plan(designs, name, target))
+        if target:
+            target = designs[target].get("requirement_id", target)
     text = original.decode("utf-8-sig")
     lines = text.splitlines(keepends=True)
     end = next(i for i, line in enumerate(lines) if i and line.rstrip("\r\n") == "---")
@@ -984,12 +1000,43 @@ def replace_file(path, original, updated):
         temporary.unlink(missing_ok=True)
 
 
-def new_requirement(root, name):
-    match = re.fullmatch(r'Req-([0-9]{8})-([^<>:"/\\|?*\x00-\x1f]+)', name)
-    if not match or not match[2].strip() or name.endswith((" ", ".")):
-        raise ValueError("请输入单个需求目录名 Req-YYYYMMDD-需求名称")
-    datetime.strptime(match[1], "%Y%m%d")
-    title = match[2].strip()
+def qualify(text, serial, *, tasks=False):
+    """Rewrite only identifier columns, never prose, examples or signed evidence."""
+    from_lines = text.splitlines(keepends=True)
+    section = ""
+    verify = False
+    for i, line in enumerate(visible_lines(from_lines)):
+        if re.match(r"^#{1,2}\s", line):
+            section = line
+            verify = False
+        if not line.startswith("|"):
+            verify = False
+            continue
+        columns = re.split(r"(?<!\\)\|", from_lines[i])
+        key = columns[1].strip()
+        if key == "验收项":
+            verify = "验证" in section or "验收" in section
+        if tasks and re.fullmatch(r"T[1-9]\d*", key):
+            columns[1] = columns[1].replace("T", f"T{serial}-")
+            columns[4] = columns[4].replace("AC-", f"AC{serial}-")
+        elif not tasks and (verify or ACCEPTANCE_SECTION.fullmatch(section)) and re.fullmatch(r"AC-\d+", key):
+            columns[1] = columns[1].replace("AC-", f"AC{serial}-")
+        else:
+            continue
+        from_lines[i] = "|".join(columns)
+    return "".join(from_lines)
+
+
+def new_requirement(root, name, rid=None, source=None):
+    if rid:
+        title = name
+        name = f"{rid}-{title}"
+    else:  # Compatibility for older project instructions.
+        match = re.fullmatch(r'Req-([0-9]{8})-([^<>:"/\\|?*\x00-\x1f]+)', name)
+        if not match or not match[2].strip() or name.endswith((" ", ".")):
+            raise ValueError("请输入单个需求目录名 Req-YYYYMMDD-需求名称")
+        datetime.strptime(match[1], "%Y%m%d")
+        title = match[2].strip()
     target = root / name
     if target.exists() or target.is_symlink():
         raise ValueError(f"需求目录已存在，请核对原设计和任务：{target}")
@@ -998,6 +1045,11 @@ def new_requirement(root, name):
     design = design.replace('"需求名称"', json.dumps(title, ensure_ascii=False), 1)
     design = design.replace("# 需求名称", "# " + title, 1)
     tasks = (assets / "tasks.md").read_bytes()
+    if rid:
+        design = add_id(design, rid)
+        if source:
+            design = design.replace("follows: []", "follows: " + json.dumps([source], ensure_ascii=False), 1)
+        tasks = qualify(tasks.decode(), rid[4:], tasks=True).encode()
     root.mkdir(parents=True, exist_ok=True)
     # Publish the pair together. Board discovery only sees direct children.
     with TemporaryDirectory(dir=root) as staging:
@@ -1010,6 +1062,85 @@ def new_requirement(root, name):
     print(f"已创建 {target} 下的 design.md 和 tasks.md。请填写实际验收场景与任务，替换占位内容。")
 
 
+def add_id(text, rid):
+    nl = "\r\n" if text.startswith("---\r\n") else "\n"
+    text = text.replace("---" + nl, "---" + nl + f'requirement_id: "{rid}"' + nl, 1)
+    return qualify(text, rid[4:])
+
+
+def create(root, title, source):
+    if (not re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]+', title) or title != title.strip()
+            or title.endswith(".") or not title or title.startswith("REQ-")):
+        raise ValueError("只填写单行需求名称，不带编号、路径或首尾空格")
+    designs = load_designs(root)
+    if source is not None:
+        name = ids.index(designs).get(source, source)
+        if name not in designs:
+            raise ValueError(f"未找到拆分来源：{source}")
+        source = designs[name].get("requirement_id", name)
+    state = ids.sequence(root, designs)
+    rid = f"REQ-{state[2]:06d}"
+    if rid in designs:
+        raise ValueError(f"旧目录名 {rid} 与新编号冲突，请先核对目录引用")
+    # A crash may leave a gap. Never give the same ID to a second requirement.
+    ids.reserve(state, 1, replace_file)
+    new_requirement(root, title, rid, source)
+
+
+def migrate(root, apply):
+    designs = load_designs(root)
+    state = ids.sequence(root, designs)
+    pending = [name for name, meta in designs.items() if not meta.get("requirement_id")]
+    if not pending:
+        print("无需迁移。")
+        return
+    changes = {}
+    for offset, name in enumerate(pending):
+        rid = f"REQ-{state[2] + offset:06d}"
+        if rid in designs:
+            raise ValueError(f"旧目录名 {rid} 与新编号冲突，请先核对目录引用")
+        print(f"{name} → {rid}")
+        folder = root / name
+        for path in (root.parent, root, folder, folder / "design.md", folder / "tasks.md"):
+            ids.safe_path(path)
+        for filename in ("design.md", "tasks.md"):
+            path = folder / filename
+            if not path.exists():
+                continue
+            old = path.read_bytes()
+            encoding = "utf-8-sig" if old.startswith(b"\xef\xbb\xbf") else "utf-8"
+            text = old.decode(encoding)
+            new = add_id(text, rid) if filename == "design.md" else qualify(text, rid[4:], tasks=True)
+            if new != text:
+                changes[path] = old, new.encode(encoding)
+    # Validate the transformed tables before publishing any of the batch.
+    with TemporaryDirectory() as temp:
+        for name in pending:
+            folder = Path(temp) / name
+            folder.mkdir()
+            for filename in ("design.md", "tasks.md"):
+                path = root / name / filename
+                if path.exists():
+                    (folder / filename).write_bytes(changes[path][1] if path in changes else path.read_bytes())
+            read_design(folder / "design.md", review=True)
+    if not apply:
+        print("仅预览。保留原目录、正文和证据，更新设计头与表格编号。核对受控文件后用 --migrate-ids --apply。")
+        return
+    ids.reserve(state, len(pending), replace_file)
+    written = []
+    try:
+        for path, (old, new) in changes.items():
+            replace_file(path, old, new)
+            written.append(path)
+        load_designs(root)
+    except (ValueError, OSError):
+        for path in reversed(written):
+            old, new = changes[path]
+            replace_file(path, new, old)
+        raise
+    print("原地迁移完成。核对正文和外部引用，已启用看板时运行 --write 再 --check。")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path.cwd())
@@ -1020,7 +1151,11 @@ def main():
     mode.add_argument("--archive", metavar="需求", help="原地归档，仅修改设计元数据")
     mode.add_argument("--restore", metavar="需求", help="撤销归档标记，不撤销业务编辑")
     parser.add_argument("--merged-into", metavar="目标", help="配合 --archive 登记已经合并的现行入口")
-    mode.add_argument("--new", metavar="Req-YYYYMMDD-需求名称", help="为一项新需求同时创建 design.md 和 tasks.md")
+    mode.add_argument("--create", metavar="名称", help="分配六位递增编号并创建设计和任务")
+    parser.add_argument("--split-from", metavar="来源", help="配合 --create 登记拆分来源")
+    mode.add_argument("--migrate-ids", action="store_true", help="预览旧需求原地编号，配合 --apply 写入")
+    parser.add_argument("--apply", action="store_true", help="应用 --migrate-ids")
+    mode.add_argument("--new", metavar="Req-YYYYMMDD-需求名称", help="仅兼容旧日期目录，新增请用 --create")
     mode.add_argument("--write", action="store_true", help="更新 docs/design/README.md")
     mode.add_argument("--check", action="store_true", help="检查需求关系、任务记录和看板时效")
     mode.add_argument("--open", dest="unfinished", metavar="需求目录名", help="只读查看未完任务、行号与交接")
@@ -1042,6 +1177,28 @@ def main():
             raise ValueError(f"项目目录不存在或不是目录：{project}")
         if args.merged_into is not None and args.archive is None:
             parser.error("--merged-into 只能配合 --archive")
+        if args.apply and not args.migrate_ids:
+            parser.error("--apply 只能配合 --migrate-ids")
+        if args.split_from is not None and args.create is None:
+            parser.error("--split-from 只能配合 --create")
+        if args.migrate_ids and not args.apply:
+            migrate(root, False)
+            return 0
+        if args.create is not None or args.migrate_ids:
+            with ids.locked(root):
+                if args.migrate_ids:
+                    migrate(root, True)
+                else:
+                    create(root, args.create, args.split_from)
+            return 0
+        fields = ("archive", "restore", "merged_into", "review", "unfinished", "impact", "next", "archive_preview")
+        if args.merge_preview or any(ids.REQ.fullmatch(getattr(args, f) or "") for f in fields):
+            lookup = ids.index(load_designs(root))
+            for field in fields:
+                value = getattr(args, field)
+                setattr(args, field, lookup.get(value, value))
+            if args.merge_preview:
+                args.merge_preview = [lookup.get(v, v) for v in args.merge_preview]
         if args.archive is not None or args.restore is not None:
             set_archive(root, args.restore if args.restore is not None else args.archive,
                         args.restore is not None, args.merged_into)

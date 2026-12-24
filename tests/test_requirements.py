@@ -1,4 +1,7 @@
 from pathlib import Path
+import json
+import shutil
+from concurrent.futures import ThreadPoolExecutor
 import os
 import subprocess
 import sys
@@ -25,6 +28,141 @@ class RequirementsTests(unittest.TestCase):
             encoding="utf-8",
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         )
+
+    def ok(self, *args):
+        result = self.run_board(self.project, *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_numbered_creation_serializes_and_never_recycles(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(lambda n: self.ok("--create", str(n)), range(4)))
+        folders = sorted(self.design_root.glob("REQ-*"))
+        self.assertEqual([x.name[:10] for x in folders], [f"REQ-{i:06d}" for i in range(4)])
+        shutil.rmtree(folders[-1])
+        self.ok("--create", "补充")
+        self.assertIn("T000004-1", self.ok("--open", "REQ-000004"))
+        self.assertIn("AC000004-1", self.ok("--search", "T000004-1"))
+        self.assertIn("未命中", self.ok("--search", "T000004-10"))
+        self.assertFalse((self.design_root / ".numbering.lock").exists())
+
+    def test_split_by_id_survives_directory_title_change(self):
+        self.ok("--create", "源")
+        self.ok("--create", "子", "--split-from", "REQ-000000")
+        (self.design_root / "REQ-000000-源").rename(self.design_root / "REQ-000000-新名")
+        self.ok("--write")
+        self.ok("--check")
+        self.assertIn("REQ-000001-子", self.ok("--impact", "REQ-000000"))
+        self.assertIn("REQ-000000 源", self.board.read_text("utf8"))
+        self.assertNotEqual(self.run_board(self.project, "--create", "子", "--split-from", "未知").returncode, 0)
+
+    def test_numbered_merge_restore_and_archive_do_not_allocate(self):
+        self.ok("--create", "甲")
+        self.ok("--create", "乙")
+        folder = self.design_root / "REQ-000000-甲"
+        tasks = folder / "tasks.md"
+        tasks.write_text(tasks.read_text("utf8").replace("待办 |", "完成 |").replace(
+            "| — | — |", "| 发布 | S-17 |"), encoding="utf8")
+        original = tasks.read_bytes()
+        self.ok("--merge-preview", "REQ-000000", "REQ-000001")
+        self.ok("--archive", "REQ-000000", "--merged-into", "REQ-000001")
+        self.assertIn('merged_into: "REQ-000001"', (folder / "design.md").read_text("utf8"))
+        self.ok("--restore", "REQ-000000")
+        self.ok("--archive", "REQ-000000")
+        self.assertEqual(tasks.read_bytes(), original)
+        self.ok("--create", "丙")
+        self.assertIn("T000002-1", self.ok("--open", "REQ-000002"))
+
+    def test_conflicting_branches_or_counter_fail_closed(self):
+        self.ok("--create", "甲")
+        clone = self.design_root / "REQ-000000-乙"
+        shutil.copytree(self.design_root / "REQ-000000-甲", clone)
+        self.assertIn("重复需求编号", self.run_board(self.project, "--write").stderr)
+        shutil.rmtree(clone)
+        counter = self.design_root / "sequence.json"
+        for value in (0, True, -1, "3"):
+            counter.write_text(json.dumps({"next_requirement": value}), encoding="utf8")
+            self.assertNotEqual(self.run_board(self.project, "--create", "乙").returncode, 0)
+        counter.write_text('{"next_requirement":1000000}', encoding="utf8")
+        self.ok("--create", "超过六位")
+        self.assertIn("T1000000-1", self.ok("--open", "REQ-1000000"))
+
+    def test_number_owner_and_missing_coverage(self):
+        self.ok("--create", "甲")
+        folder = self.design_root / "REQ-000000-甲"
+        task = folder / "tasks.md"
+        text = task.read_text("utf8")
+        for invalid in ("T1", "T000001-1", "T000000-0"):
+            task.write_text(text.replace("T000000-1", invalid), encoding="utf8")
+            self.assertNotEqual(self.run_board(self.project, "--write").returncode, 0)
+        task.write_text(text.replace("AC000000-1", "—"), encoding="utf8")
+        result = self.run_board(self.project, "--review", "REQ-000000")
+        self.assertIn("AC000000-1 缺少", result.stderr)
+        design = folder / "design.md"
+        text = design.read_text("utf8")
+        for invalid in ("AC000001-1", "AC-1", "AC00000-1"):
+            design.write_text(text.replace("AC000000-1", invalid), encoding="utf8")
+            self.assertNotEqual(self.run_board(self.project, "--write").returncode, 0)
+
+    def test_in_place_id_migration_is_idempotent_and_preserves_evidence(self):
+        name = "Req-20260201-签认"
+        self.ok("--new", name)
+        design = self.design_root / name / "design.md"
+        task = design.with_name("tasks.md")
+        extra = b"\r\n~~~md\r\n| AC-1 | sample |\r\n~~~\r\n"
+        design.write_bytes(b"\xef\xbb\xbf" + design.read_bytes() + extra)
+        task.write_bytes(task.read_bytes().replace(
+            "| — | — |".encode(), b"| T1 | S-17 AC-1 |"))
+        old = design.read_bytes(), task.read_bytes()
+        self.assertIn("REQ-000000", self.ok("--migrate-ids"))
+        self.assertEqual(old, (design.read_bytes(), task.read_bytes()))
+        self.assertFalse((self.design_root / "sequence.json").exists())
+        self.ok("--migrate-ids", "--apply")
+        self.assertTrue(design.read_bytes().startswith(b"\xef\xbb\xbf"))
+        self.assertTrue(design.read_bytes().endswith(extra))
+        self.assertIn(b"| T1 | S-17 AC-1 |", task.read_bytes())
+        self.assertIn("T000000-1", self.ok("--open", name))
+        self.assertIn("无需迁移", self.ok("--migrate-ids", "--apply"))
+        self.ok("--create", "新")
+        self.ok("--open", "REQ-000001")
+
+    def test_batch_migration_failure_rolls_back_records_without_recycling(self):
+        for name in ("甲", "乙"):
+            self.ok("--new", "Req-20260201-" + name)
+        before = {f: f.read_bytes() for f in self.design_root.glob("*/*.md")}
+        script = """
+import sys
+from pathlib import Path
+import requirements as req
+original = req.replace_file
+def fail(path, old, new):
+    if path.name == 'tasks.md' and path.parent.name.endswith('乙'):
+        raise OSError('simulated interruption')
+    original(path, old, new)
+req.replace_file = fail
+with req.ids.locked(Path(sys.argv[1])):
+    req.migrate(Path(sys.argv[1]), True)
+"""
+        result = subprocess.run([sys.executable, "-X", "utf8", "-B", "-c", script, str(self.design_root)],
+                                cwd=SCRIPT.parent, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"simulated interruption", result.stderr)
+        self.assertEqual(before, {f: f.read_bytes() for f in self.design_root.glob("*/*.md")})
+        self.ok("--migrate-ids", "--apply")
+        self.assertIn("T000002-1", self.ok("--open", "REQ-000002"))
+
+    def test_review_migrated_git_baseline_does_not_invent_business_changes(self):
+        self.ok("--new", "Req-20260201-订单")
+        for args in (("init",), ("add", "docs"), ("-c", "user.email=a@example.org", "-c", "user.name=test",
+                                                 "commit", "-m", "seed")):
+            subprocess.run(["git", *args], cwd=self.project, capture_output=True, check=True)
+        self.ok("--migrate-ids", "--apply")
+        self.assertIn("无变化", self.ok("--review", "REQ-000000", "--base", "HEAD"))
+        path = self.design_root / "Req-20260201-订单/design.md"
+        path.write_text(path.read_text("utf8").replace("填写核心场景", "用户付款"), encoding="utf8")
+        result = self.ok("--review", "REQ-000000", "--base", "HEAD")
+        self.assertIn("AC000000-1", result)
+        self.assertIn("用户付款", result)
 
     def test_new_creates_pair_without_enabling_board(self):
         name = "Req-20261224-预约退信"

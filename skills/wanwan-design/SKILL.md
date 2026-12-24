@@ -33,7 +33,7 @@ description: 设计或评审业务变更，澄清会改变结果的需求，检�
 
 ## 进入实施或评审
 
-长期决定更新在原设计，替换过期结论，引用原始证据。保留签批原件和稳定编号。新建独立需求目录时，同时创建 [design.md](assets/design.md) 和 [tasks.md](assets/tasks.md)。前者定义验收，后者用编号关联实际任务。创建命令和看板见[任务、关系与检查](references/requirement-lifecycle.md)。
+长期决定更新在原设计，替换过期结论，引用原始证据。保留签批原件和稳定编号。采用模板时用 `requirements.py --create "名称"` 分配六位递增编号，同时创建 [design.md](assets/design.md) 和 [tasks.md](assets/tasks.md)。前者定义验收，后者用编号关联实际任务。拆分、编号迁移与看板见[任务、关系与检查](references/requirement-lifecycle.md)。
 
 ## 整理与收尾
 
