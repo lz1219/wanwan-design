@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile, TemporaryDirectory
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 
 RELATIONS = ("depends_on", "follows", "related")
@@ -289,7 +289,7 @@ def load_designs(root):
     errors = []
     for path in sorted(root.glob("*/design.md")):
         try:
-            designs[path.parent.name] = read_design(path)
+            designs[path.parent.name] = read_design(path, review=True)
         except (ValueError, OSError) as error:
             errors.append(str(error))
     if errors:
@@ -307,6 +307,7 @@ def load_designs(root):
         TopologicalSorter(prerequisites).prepare()
     except CycleError as error:
         raise ValueError("需求依赖或演进关系形成循环：" + " → ".join(error.args[1])) from error
+    validate_archives(designs)
     return designs
 
 
@@ -397,6 +398,8 @@ def search_candidate(path, match):
     if not (source or history or pending):
         return None
     result = [f"docs/design/{name} · {design['title'][:100]}"]
+    if design.get("archived"):
+        result.append(archive_label(design))
     if source:
         result.append(source)
     if history and not pending:
@@ -405,7 +408,7 @@ def search_candidate(path, match):
     if len(pending) > 2:
         result.append(f"另有 {len(pending) - 2} 项未完匹配，见 --open {name}")
     # Sort live matches first. A matching AC is stronger than free text.
-    rank = (not pending, not criteria, not source)
+    rank = (bool(design.get("archived")), not pending, not criteria, not source)
     return rank, name, "\n  ".join(result)
 
 
@@ -436,6 +439,144 @@ def search_designs(root, query):
         print(f"检索不完整，{len(errors)} 个需求读取失败：", *errors[:3], sep="\n", file=sys.stderr)
         return 1
     return 0
+
+
+def archive_issues(meta):
+    tasks = meta["tasks"]
+    if not tasks:
+        return ["缺少任务记录，不能推断完成"]
+    issues = []
+    for t in tasks:
+        if t["status"] not in ("完成", "取消"):
+            issues.append(task_lines(t))
+        elif t["evidence"].startswith(HANDOFF_MARK):
+            issues.append(f"{t['id']} 仍有交接")
+        elif t["status"] == "取消" and t["evidence"] in EMPTY_CELLS:
+            issues.append(f"{t['id']} 取消缺少去向")
+    return issues + meta["task_notes"] + meta["coverage_warnings"]
+
+
+def archive_label(meta):
+    target = meta.get("merged_into")
+    return "已归档" + (f" → 现行入口 {target}" if target else "")
+
+
+def validate_archives(designs):
+    for key, meta in designs.items():
+        if type(meta.get("archived", False)) is not bool:
+            raise ValueError(f"{key}: archived 只接受 true 或 false")
+        if meta.get("archived"):
+            issues = archive_issues(meta)
+            if issues:
+                raise ValueError(f"{key} 不能归档：" + "；".join(issues))
+        if "merged_into" in meta:
+            target = meta["merged_into"]
+            if (not meta.get("archived") or not isinstance(target, str)
+                    or target not in designs or designs[target].get("archived")):
+                raise ValueError(f"{key}: 合并必须从归档记录指向有效的现行需求")
+            queue, seen = [target], set()
+            while queue:
+                node = queue.pop()
+                if node == key:
+                    raise ValueError(f"{target} 仍依赖合并来源 {key}，先核对依赖")
+                if node not in seen:
+                    seen.add(node)
+                    queue.extend(designs[node]["depends_on"])
+
+
+def audit(designs):
+    lines = ["结构候选不证明已验收或发布。核对签认、版本、未决事项和恢复依据。"]
+    sources = defaultdict(list)
+    for key, record in designs.items():
+        if record.get("merged_into"):
+            sources[record["merged_into"]].append(key)
+    for name, meta in designs.items():
+        if meta.get("archived"):
+            status = archive_label(meta)
+        else:
+            issues = archive_issues(meta)
+            status = ("保留 · " + "；".join(issues[:3]) + f"（共 {len(issues)} 项）" if issues else "收尾候选")
+            owners = sources[name]
+            if owners:
+                status = "现行入口，归档前先处理来源 " + "、".join(owners) + (" · " + status if issues else "")
+        lines.append(f"{name}  {status}")
+    return "\n".join(lines)
+
+
+def reference_hits(root, name):
+    """Literal directory references in project Markdown, not a full link parser."""
+    for folder in (root.parent, root.parent.parent):
+        paths = folder.rglob("*.md") if folder == root.parent else folder.glob("*.md")
+        for path in sorted(paths):
+            if root / name in path.parents or path.is_symlink():
+                continue
+            for n, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+                if name in unquote(line):
+                    yield f"{path.relative_to(root.parent.parent).as_posix()}:{n}"
+
+
+def lifecycle_preview(root, designs, name, target):
+    if name not in designs or target == name or (target is not None and target not in designs):
+        raise ValueError("请指定已有且不同的需求目录")
+    source = designs[name]
+    lines = [impact(designs, name), "引用线索（根目录与 docs 的 Markdown 字面匹配，含生成索引，需人工核实）"]
+    lines.extend(reference_hits(root, name))
+    if source.get("archived"):
+        lines.append(archive_label(source))
+    if target is not None:
+        other = designs[target]
+        lines.append(f"合并方向 {name} → {target}。同号不代表同义，保留原编号、对应关系与证据。")
+        for label, left, right in (
+            ("验收", source["criteria"], other["criteria"]),
+            ("任务", {t["id"] for t in source["tasks"] or []}, {t["id"] for t in other["tasks"] or []}),
+        ):
+            pairs = [f"{name}/{key} ↔ {target}/{key}" for key in sorted(set(left) & set(right))]
+            lines.append(f"{label}重号：" + ("、".join(pairs) or "无"))
+        lines.append(impact(designs, target))
+        lines.append(open_tasks(target, other))
+    try:
+        validate_archives(archive_plan(designs, name, target))
+        lines.append("收尾候选，仍需核对验收、发布及未决事项。")
+    except ValueError as error:
+        lines.append(f"暂不能归档：{error}")
+    lines.append("仅预览。还需检查代码、外部引用、受控原件与恢复版本。")
+    return "\n".join(lines)
+
+
+def archive_plan(designs, name, target):
+    if name not in designs or designs[name].get("archived"):
+        raise ValueError("来源必须是未归档的已有需求")
+    updated = dict(designs[name], archived=True)
+    if target is not None:
+        updated["merged_into"] = target
+    return {**designs, name: updated}
+
+
+def set_archive(root, name, restore, target):
+    path = next((p for p in root.glob("*/design.md") if p.parent.name == name), None)
+    if not path:
+        raise ValueError(f"未找到需求目录：{name}")
+    for item in (root.parent, root, path.parent, path):
+        if item.is_symlink() or getattr(item.lstat(), "st_file_attributes", 0) & 0x400:
+            raise ValueError(f"不写入链接路径：{item}")
+    original = path.read_bytes()
+    if restore:
+        if read_design(path).get("archived") is not True:
+            raise ValueError("只恢复已归档需求")
+    else:
+        validate_archives(archive_plan(load_designs(root), name, target))
+    text = original.decode("utf-8-sig")
+    lines = text.splitlines(keepends=True)
+    end = next(i for i, line in enumerate(lines) if i and line.rstrip("\r\n") == "---")
+    header = [line for line in lines[:end] if not line.startswith(("archived:", "merged_into:"))]
+    if not restore:
+        nl = "\r\n" if lines[0].endswith("\r\n") else "\n"
+        header.append("archived: true" + nl)
+        if target is not None:
+            header.append("merged_into: " + json.dumps(target, ensure_ascii=False) + nl)
+    encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
+    replace_file(path, original, "".join(header + lines[end:]).encode(encoding))
+    print(f"{name} 已{'恢复' if restore else '原地归档'}。仅修改元数据，已启用看板时运行 --write 和 --check。")
 
 
 def impact(designs, name):
@@ -499,6 +640,8 @@ def open_tasks(name, metadata):
     """Read-only console view. Keep original task IDs and source line numbers."""
     lines = [f"{metadata['title']} · docs/design/{name}/tasks.md"]
     tasks = metadata["tasks"]
+    if metadata.get("archived"):
+        return "\n".join(lines + [archive_label(metadata)])
     if tasks is None:
         return "\n".join(lines + ["待建任务"])
     for status in ("阻塞", "进行中", "待办"):
@@ -616,7 +759,9 @@ def handoff_intro(root, name):
 
 
 def next_tasks(designs, name, root):
-    scope = {name: designs[name]} if name else designs
+    if name and designs[name].get("archived"):
+        return open_tasks(name, designs[name])
+    scope = {name: designs[name]} if name else live_designs(designs)
     lines = handoff_intro(root, name)
     hint = "用 --open 查看全部未完任务。" if name else "用 --next 需求目录名 核对交接和证据。"
     lines.append("接手候选 · 任务抽样不代表优先级。" + hint)
@@ -624,6 +769,8 @@ def next_tasks(designs, name, root):
     missing = [k for k, d in scope.items() if d["tasks"] is None]
     if missing:
         lines.append(f"待建任务 {len(missing)} 项（最多列五项）：{'、'.join(missing[:ACTIVE_LIMIT])}")
+    if not name:
+        lines.extend(handoff_summary(scope))
     candidates = next_candidates(scope)
     deferred = sum(t["phase"] == "后置" for d in scope.values() for t in d["tasks"] or [])
     if deferred:
@@ -654,7 +801,8 @@ def next_tasks(designs, name, root):
         lines.append("需求级前置（单项任务是否受影响须另行核对）")
         for key, parents in prerequisites.items():
             for parent in parents:
-                current = current_status(designs[parent]["tasks"])
+                current = (archive_label(designs[parent]) if designs[parent].get("archived")
+                           else current_status(designs[parent]["tasks"]))
                 lines.append(f"  核对 {key} 的前置 {parent}：{current}")
     if name:
         lines.extend(handoff_lines(name, designs[name]["tasks"] or []))
@@ -690,7 +838,26 @@ def phase_rows(designs, counts):
     return rows
 
 
+def live_designs(designs):
+    return {k: m for k, m in designs.items() if not m.get("archived")}
+
+
+def handoff_summary(designs):
+    marked = [(name, t) for name, meta in designs.items() for t in meta["tasks"] or []
+              if t["status"] == "完成" and t["evidence"].startswith(HANDOFF_MARK)]
+    if not marked:
+        return []
+    lines = [f"仍需交接 {len(marked)} 项（最多列五项，按需求用 --next 核对）"]
+    for key, task in marked[:ACTIVE_LIMIT]:
+        note = task["evidence"].removeprefix(HANDOFF_MARK).strip()
+        lines.append(f"- {key} / {task['id']}  {preview(note)}")
+    return lines
+
+
 def render_board(designs, has_overview):
+    all_designs = designs
+    designs = live_designs(all_designs)
+    archived = len(all_designs) - len(designs)
     rows = [
         "# 需求看板",
         "",
@@ -710,7 +877,7 @@ def render_board(designs, has_overview):
         current, results = task_summary(name, metadata["tasks"])
         cells = [design_link(name, designs), current, results]
         for references in (metadata["depends_on"], metadata["follows"], metadata["related"]):
-            cells.append("、".join(design_link(key, designs) for key in references) or "—")
+            cells.append("、".join(design_link(key, all_designs) for key in references) or "—")
         index.append("| " + " | ".join(cells) + " |")
         for task in metadata["tasks"] or []:
             status = task["status"]
@@ -719,6 +886,10 @@ def render_board(designs, has_overview):
                 phases[task["phase"]] += 1
             if status == "阻塞":
                 blockers.append(f"{task_item(name, metadata, task)} — {table_text(task['evidence'])}")
+    if archived:
+        rows.extend([f"已归档 {archived} 个需求，不计入下方统计。用 `--audit` 查看原路径与合并去向。", ""])
+    if not designs and archived:
+        return "\n".join(rows + ["暂无未归档需求。"]) + "\n"
     if not designs:
         return "\n".join(rows + ["暂无需求。"]) + "\n"
     stats = " · ".join(f"{state} {counts[state]}" for state in TASK_STATES)
@@ -728,6 +899,10 @@ def render_board(designs, has_overview):
         rows.extend(["", f"其中 {missing} 个需求待建任务。"])
     if blockers:
         rows.extend(["", "## 阻塞任务", "", *blockers])
+    if archived:  # Keep existing boards byte-compatible until the first archive.
+        reminders = handoff_summary(designs)
+        if reminders:
+            rows.extend(["", "## " + reminders[0], "", *reminders[1:]])
     focus = "进行中" if counts["进行中"] else "待办"
     if any(phases[p] for p in PHASE_NAMES):
         rows.extend(phase_rows(designs, phases))
@@ -737,7 +912,8 @@ def render_board(designs, has_overview):
         remaining = counts[focus] - len(sample)
         if remaining:
             rows.extend(["", f"另有 {remaining} 项{focus}，展开索引查看各需求的任务记录。"])
-    rows.extend(["", "<details>", "<summary>全部需求、已完成增量与依赖</summary>", "",
+    label = "未归档需求" if archived else "全部需求"
+    rows.extend(["", "<details>", f"<summary>{label}、已完成增量与依赖</summary>", "",
                  *index, "", "</details>"])
     return "\n".join(rows) + "\n"
 
@@ -789,21 +965,21 @@ def board_document(original, content):
     return bom + document.encode("utf-8")
 
 
-def write_board(board, original, updated):
-    board.parent.mkdir(parents=True, exist_ok=True)
+def replace_file(path, original, updated):
+    path.parent.mkdir(parents=True, exist_ok=True)
     if original is None:
-        with board.open("xb") as output:
+        with path.open("xb") as output:
             output.write(updated)
         return
-    board = board.resolve()
-    with NamedTemporaryFile(dir=board.parent, delete=False) as output:
+    path = path.resolve()
+    with NamedTemporaryFile(dir=path.parent, delete=False) as output:
         temporary = Path(output.name)
     try:
         temporary.write_bytes(updated)
-        shutil.copymode(board, temporary)
-        if board.read_bytes() != original:
-            raise ValueError(f"{board}: 刷新期间文件发生变化，请重新读取看板")
-        os.replace(temporary, board)
+        shutil.copymode(path, temporary)
+        if path.read_bytes() != original:
+            raise ValueError(f"{path}: 写入期间文件发生变化，请重新读取原文件")
+        os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -838,6 +1014,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path.cwd())
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--audit", action="store_true", help="只读列出收尾候选、保留原因及归档去向")
+    mode.add_argument("--archive-preview", metavar="需求", help="检查收尾条件和引用")
+    mode.add_argument("--merge-preview", nargs=2, metavar=("来源", "目标"), help="只读核对合并影响及编号冲突")
+    mode.add_argument("--archive", metavar="需求", help="原地归档，仅修改设计元数据")
+    mode.add_argument("--restore", metavar="需求", help="撤销归档标记，不撤销业务编辑")
+    parser.add_argument("--merged-into", metavar="目标", help="配合 --archive 登记已经合并的现行入口")
     mode.add_argument("--new", metavar="Req-YYYYMMDD-需求名称", help="为一项新需求同时创建 design.md 和 tasks.md")
     mode.add_argument("--write", action="store_true", help="更新 docs/design/README.md")
     mode.add_argument("--check", action="store_true", help="检查需求关系、任务记录和看板时效")
@@ -858,6 +1040,12 @@ def main():
     try:
         if not project.is_dir():
             raise ValueError(f"项目目录不存在或不是目录：{project}")
+        if args.merged_into is not None and args.archive is None:
+            parser.error("--merged-into 只能配合 --archive")
+        if args.archive is not None or args.restore is not None:
+            set_archive(root, args.restore if args.restore is not None else args.archive,
+                        args.restore is not None, args.merged_into)
+            return 0
         if args.new is not None:
             new_requirement(root, args.new)
             return 0
@@ -892,6 +1080,12 @@ def main():
                 print(f"{args.review}: 验收项均已安排任务或验证；此检查不代表验收通过。")
             return 0
         designs = load_designs(root)
+        if args.audit:
+            print(audit(designs))
+            return 0
+        if args.archive_preview is not None or args.merge_preview:
+            print(lifecycle_preview(root, designs, *(args.merge_preview or (args.archive_preview, None))))
+            return 0
         if args.check or args.write or args.next is not None:
             for key, metadata in designs.items():
                 if not args.next or args.next == key:
@@ -919,7 +1113,7 @@ def main():
             original = board.read_bytes() if board.exists() else None
             updated = board_document(original, content)
             if args.write and original != updated:
-                write_board(board, original, updated)
+                replace_file(board, original, updated)
             elif args.check and original != updated:
                 raise ValueError(f"{board}: 看板需重新生成")
         else:

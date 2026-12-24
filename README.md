@@ -15,6 +15,10 @@
 | “这些原型里哪些功能该一起做？把方案写进项目。” | [wanwan-design](skills/wanwan-design/SKILL.md) 讨论歧义，按共享规则和验证成本划分需求。更新原记录，新建独立需求时[一起创建设计与任务](skills/wanwan-design/references/requirement-lifecycle.md#新建独立需求)。 |
 | “按方案实现，验证后给出发布建议。” | 沿用项目脚本、CI 和专用 Skill，交付实测结果、缺口与恢复条件。部署需有目标环境和相应授权。 |
 
+## 需求收尾
+
+整理前用 `requirements.py --audit` 找到候选，合并前用 `--merge-preview 来源 目标` 核对重号和引用。先确认现行规则、验收与交接，再[原地归档或恢复](skills/wanwan-design/references/requirement-lifecycle.md#合并和归档)。归档记录保留原路径，退出看板统计，仍可检索。归档命令只写设计头部，手工合并和看板刷新各自核对。
+
 ## 团队已有自己的组织方式
 
 保留原规范、工单和交付目录。项目入口链接到对应原件。个人工具按需发现，团队共享验证要求。接入无需迁移整套文档，也不自动启用[需求看板](skills/wanwan-design/references/requirement-lifecycle.md#看板与检查)。
