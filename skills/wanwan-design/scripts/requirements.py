@@ -21,8 +21,9 @@ TASK_STATES = ("待办", "进行中", "阻塞", "完成", "取消")
 EMPTY_CELLS = {"", "—", "-"}
 ACCEPTANCE_SECTION = re.compile(r"^##\s+(?:\d+\.\s*)?需求与验收\s*$")
 VERIFICATION_PLACEHOLDERS = EMPTY_CELLS | {"测试、命令或手工步骤", "实现后填写"}
-BOARD_START = "<!-- ai-workflow:board -->"
-BOARD_END = "<!-- /ai-workflow:board -->"
+BOARD_START = "<!-- wanwan:board -->"
+BOARD_END = "<!-- /wanwan:board -->"
+OLD_MARKERS = ("<!-- ai-workflow:board -->", "<!-- /ai-workflow:board -->")
 BOARD_SOURCE = "由各需求的 `design.md` 和 `tasks.md` 生成。"
 BOARD_HEADER = "| 需求 | 当前任务 | 已完成增量 | 前置需求 | 演进自 | 相关 |"
 ACTIVE_LIMIT = 5
@@ -595,7 +596,7 @@ def handoff_intro(root, name):
     lines = []
     remaining = 900
     for line in visible_lines(path.read_text(encoding="utf-8-sig").splitlines()):
-        if line in (BOARD_START, BOARD_END, BOARD_SOURCE) or table_cells(line) == header:
+        if line in (BOARD_START, BOARD_END, BOARD_SOURCE, *OLD_MARKERS) or table_cells(line) == header:
             break
         if not line or line.startswith("# "):
             continue
@@ -771,10 +772,10 @@ def board_document(original, content):
     text = (original or b"").decode("utf-8-sig")
     lines = text.splitlines(keepends=True)
     markers = [(i, line) for i, line in enumerate(visible_lines(lines))
-               if line in (BOARD_START, BOARD_END) and lines[i].rstrip("\r\n") == line]
+               if line in (BOARD_START, BOARD_END, *OLD_MARKERS) and lines[i].rstrip("\r\n") == line]
     title, body = content.split("\n\n", 1)
     if markers:
-        if [line for _, line in markers] != [BOARD_START, BOARD_END]:
+        if tuple(line for _, line in markers) not in ((BOARD_START, BOARD_END), OLD_MARKERS):
             raise ValueError("看板生成区标记缺失、重复或顺序有误，请保留一对独立成行的标记")
         start, end = (i for i, _ in markers)
         newline = "\r\n" if lines[start].endswith("\r\n") else "\n"

@@ -8,8 +8,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GATE = ROOT / "skills/wanwan-change/scripts/ci_gate.py"
-REQUIREMENTS = ROOT / "skills/wanwan-change/scripts/requirements.py"
+GATE = ROOT / "skills/wanwan-design/scripts/ci_gate.py"
+REQUIREMENTS = ROOT / "skills/wanwan-design/scripts/requirements.py"
 
 DESIGN = """---
 title: "导出"
@@ -138,7 +138,7 @@ class CiGateTests(unittest.TestCase):
     def test_stale_board_fails_check(self):
         board = self.project / "docs/design/README.md"
         text = board.read_text(encoding="utf-8")
-        marker = "<!-- /ai-workflow:board -->"
+        marker = "<!-- /wanwan:board -->"
         self.assertIn(marker, text)
         board.write_text(
             text.replace(marker, "| 过期行 | — | — | — | — | — |\n" + marker, 1),

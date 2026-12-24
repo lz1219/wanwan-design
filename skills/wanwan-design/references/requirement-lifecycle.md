@@ -35,14 +35,14 @@
 
 已有工单和团队看板够用时，直接在原处维护。下面的步骤只适用于决定采用本 Skill 模板的项目。
 
-1. 从项目根目录选一项真实需求，建立 `docs/design/Req-YYYYMMDD-需求名称/`。从已安装的 `wanwan-change/assets/` 复制 [design.md](../assets/design.md) 和 [tasks.md](../assets/tasks.md) 到该目录。已有同名记录时先核对，保留原件。
+1. 从项目根目录选一项真实需求，建立 `docs/design/Req-YYYYMMDD-需求名称/`。从已安装的 `wanwan-design/assets/` 复制 [design.md](../assets/design.md) 和 [tasks.md](../assets/tasks.md) 到该目录。已有同名记录时先核对，保留原件。
 2. 填入实际标题、验收场景和预期结果，用任务行关联相应验收编号。例如 `AC-1` 约定同日两条各 20 秒的会员录音合并收费 7 分，`T1` 负责实现和回归。**空白模板也可能通过结构检查**，需人工确认占位内容已替换。
 3. 按[看板与检查](#看板与检查)先运行 `--write`，核对 `docs/design/README.md` 的差异，再运行 `--check` 和 `--next`。没有需求记录时，`--next` 无法列出候选。下文命令使用默认安装位置，Claude Code 项目把 `.agents/skills/` 换成 `.claude/skills/`。
-4. 团队需要自动检查时再启用 [CI](#ci-里的只读检查)。首次本地核对全部需求可运行 `python .agents/skills/wanwan-change/scripts/ci_gate.py --all`。安装后新建看板不会自动修改 `.ai-workflow.json` 的检查清单。
+4. 团队需要自动检查时再启用 [CI](#ci-里的只读检查)。首次本地核对全部需求可运行 `python .agents/skills/wanwan-design/scripts/ci_gate.py --all`。安装后新建看板不会自动修改 `.wanwan/manifest.json` 的检查清单。
 
 ## 目录与关系
 
-只有关键词时，从项目根用 `python .agents/skills/wanwan-change/scripts/requirements.py --search "预约退信"` 定位候选。搜索目录名、主设计正文、验收和标准任务行，忽略围栏示例。按字面匹配，单独的 `AC-1`、`T1` 按完整编号查找。验收只在所属需求内关联任务。结果优先展示有未完匹配的需求，至多八个目录，每个给出代表性命中和最多两项未完任务。命中不能证明规则仍生效，未命中或截断时换同义词、检查专题页和原文件。读取失败返回 1，其余候选仍可查。
+只有关键词时，从项目根用 `python .agents/skills/wanwan-design/scripts/requirements.py --search "预约退信"` 定位候选。搜索目录名、主设计正文、验收和标准任务行，忽略围栏示例。按字面匹配，单独的 `AC-1`、`T1` 按完整编号查找。验收只在所属需求内关联任务。结果优先展示有未完匹配的需求，至多八个目录，每个给出代表性命中和最多两项未完任务。命中不能证明规则仍生效，未命中或截断时换同义词、检查专题页和原文件。读取失败返回 1，其余候选仍可查。
 
 沿用项目已有的需求记录和 Issue 看板。缺少约定时，独立设计位于 `docs/design/Req-YYYYMMDD-需求名称/design.md`，日期使用首次建立的本地日期，名称使用团队日常语言，例如 `Req-20261116-运维事件登记与关闭`。工单编号或来源记录在顶部，路径一旦用于关联即保持稳定。
 
@@ -54,7 +54,7 @@
 
 本次增量若必须等待另一个增量，在 `tasks.md` 写具体任务、PR 或接口条件。跨模块共用主设计和验收编号，跨仓库沿用已有主责或共享位置，各仓库记录自己的实现与验证。
 
-从项目根运行 `python .agents/skills/wanwan-change/scripts/requirements.py` 加以下参数。以下查询均只读，先校验整组需求，存在无效引用、依赖循环或任务格式错误时先报告问题。
+从项目根运行 `python .agents/skills/wanwan-design/scripts/requirements.py` 加以下参数。以下查询均只读，先校验整组需求，存在无效引用、依赖循环或任务格式错误时先报告问题。
 
 - `--impact <需求目录名>` 沿 `depends_on` 反查所有已登记的下游，汇合点只列一次。目标自身的直接前置、前后版本和双向关联单列。再对照调用方、契约及测试确认实际影响。
 - `--next` 先摘录项目看板生成区上方的说明，再列出最多五条候选摘要和五条阻塞项。候选先取进行中，再取非后置待办，在各阶段和需求之间轮流取样。抽样顺序没有排期含义。用 `--next <需求目录名>` 先看任务表上方的当前交接，再查原行与实际结果。摘录只保留行内链接的文字，最多取开头约 900 字，需要时回原文件核对。需求级前置要逐项核对，不能直接推断下游全部阻塞。
@@ -103,10 +103,10 @@
 已用 Issue 看板的项目沿用原来源，仓库索引保留链接。采用本模板且将 Skill 存于 `.agents/skills/` 时，在项目根目录执行：
 
 ```sh
-python .agents/skills/wanwan-change/scripts/requirements.py --write
-python .agents/skills/wanwan-change/scripts/requirements.py --check
-python .agents/skills/wanwan-change/scripts/requirements.py --open "Req-YYYYMMDD-需求名称"
-python .agents/skills/wanwan-change/scripts/requirements.py --review "Req-YYYYMMDD-需求名称"
+python .agents/skills/wanwan-design/scripts/requirements.py --write
+python .agents/skills/wanwan-design/scripts/requirements.py --check
+python .agents/skills/wanwan-design/scripts/requirements.py --open "Req-YYYYMMDD-需求名称"
+python .agents/skills/wanwan-design/scripts/requirements.py --review "Req-YYYYMMDD-需求名称"
 ```
 
 `--write` 刷新 `docs/design/README.md`。`--check` 检查任务、编号、关系与看板时效。它与 `--write`、`--next` 都会提示任务表中找不到的独立编号标题（如 `## T19 新修复`）。标题可能引用历史任务，提示不改变退出码，也不会自动建任务。`--open` 只读指定需求，依次列出阻塞、进行中和待办，保留原行号和交接信息。`--review` 检查主设计中的验收项是否有关联任务或书面验证安排。专题链接、细节和一致性由评审核对，实际验证另行执行。
@@ -116,7 +116,7 @@ python .agents/skills/wanwan-change/scripts/requirements.py --review "Req-YYYYMM
 采用本模板的团队可把同一组检查挂到 PR 上。复制[检查模板](../assets/design-check.yml)到目标项目 `.github/workflows/design-check.yml`，按项目调整路径，再由 `ci_gate.py` 只读运行：
 
 ```sh
-python .agents/skills/wanwan-change/scripts/ci_gate.py --base "$BASE_SHA"
+python .agents/skills/wanwan-design/scripts/ci_gate.py --base "$BASE_SHA"
 ```
 
 它检查看板时效、任务与编号结构，以及本次改动需求的验收安排；没有关联任务或书面验证安排的 `AC-*` 会让 PR 失败。它不运行业务测试，不判断设计质量，也不证明验收结果已经通过。
@@ -126,8 +126,8 @@ python .agents/skills/wanwan-change/scripts/ci_gate.py --base "$BASE_SHA"
 初次生成时，脚本自动标出看板区域。已有手写索引时，在希望插入看板的位置加入下面两行 HTML 注释，放在代码块外。刷新只更新两行之间的内容，发布说明、Issue 链接和其他团队记录放在区域外。
 
 ```md
-<!-- ai-workflow:board -->
-<!-- /ai-workflow:board -->
+<!-- wanwan:board -->
+<!-- /wanwan:board -->
 ```
 
 旧版纯生成看板会在下次刷新时补上标记。如果原看板混有手写章节，先用这两行圈定原有生成内容。任务行在同一张标准任务表内连续排列。脚本汇总独立需求的报错，并按行定位同一份任务记录中可识别的重复表头、表外任务和字段错误。按反馈修正后再运行检查。有格式或引用错误时，`--write` 保留现有看板。

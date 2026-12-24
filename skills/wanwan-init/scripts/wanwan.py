@@ -19,17 +19,20 @@ import sys
 import tempfile
 
 
-MANIFEST = ".ai-workflow.json"
-JOURNAL = ".ai-workflow-transaction.json"
-ENTRY_MARKER = "<!-- ai-workflow -->"
+MANIFEST = ".wanwan/manifest.json"
+JOURNAL = ".wanwan/transaction.json"
+ENTRY_MARKER = "<!-- wanwan -->"
+OLD_MANIFEST = ".ai-workflow.json"
+OLD_JOURNAL = ".ai-workflow-transaction.json"
 LEGACY_NAMES = {
-    "project-onboard": "wanwan-onboard", "change-design": "wanwan-change",
-    "relay-onboard": "wanwan-onboard", "relay-change": "wanwan-change",
+    "wanwan-onboard": "wanwan-init", "wanwan-change": "wanwan-design",
+    "project-onboard": "wanwan-init", "change-design": "wanwan-design",
+    "relay-onboard": "wanwan-init", "relay-change": "wanwan-design",
 }
 LAYER_PREFIX = {
-    "overlay": ".ai-workflow/overlays/",
-    "preset": ".ai-workflow/presets/",
-    "extension": ".ai-workflow/extensions/",
+    "overlay": ".wanwan/overlays/",
+    "preset": ".wanwan/presets/",
+    "extension": ".wanwan/extensions/",
 }
 
 
@@ -380,12 +383,12 @@ def install(project, source, revision, manifest, before_manifest, args):
         manifest["skills"][name] = {"target": target, "revision": revision,
                                      "files": {path: digest(data) for path, data in files.items()}}
         # These are workflow smoke checks, never a claim of business acceptance.
-        smoke = {"wanwan-change": "requirements.py", "wanwan-onboard": "maven_preflight.py"}.get(name)
+        smoke = {"wanwan-design": "requirements.py", "wanwan-init": "maven_preflight.py"}.get(name)
         if smoke and f"scripts/{smoke}" in files:
             check = {"cwd": ".", "argv": ["{python}", "-B", target + "/scripts/" + smoke, "--help"], "timeout": 120}
             if check not in manifest["checks"]:
                 manifest["checks"].append(check)
-        if name == "wanwan-change":
+        if name == "wanwan-design":
             board = file_bytes(safe_path(project, "docs/design/README.md")) or b""
             if "由各需求的 `design.md` 和 `tasks.md` 生成。".encode() in board:
                 manifest["checks"].append({"cwd": ".", "argv": ["{python}", "-B", target + "/scripts/requirements.py", "--check"], "timeout": 120})
@@ -398,13 +401,13 @@ def install(project, source, revision, manifest, before_manifest, args):
         current = file_bytes(safe_path(project, relative)) or b""
         if ENTRY_MARKER.encode() in current:
             continue
-        if relative == "AGENTS.md" and set(args.install) & {"wanwan-onboard", "wanwan-change"}:
+        if relative == "AGENTS.md" and set(args.install) & {"wanwan-init", "wanwan-design"}:
             current = initial_guidance(source, revision, current)
-        body = ("\n" + ENTRY_MARKER + "\n## AI 工作流\n\n"
-                "安装位置、源版本与检查命令见 `.ai-workflow.json`。按任务需要读取其中登记的 Skill。\n"
-                "收到“检查工作流”或“更新工作流”时，从登记上游的独立副本使用 workflow_update.py，\n"
+        body = ("\n" + ENTRY_MARKER + "\n## wanwan 维护\n\n"
+                "安装位置、源版本与检查命令见 `.wanwan/manifest.json`。按任务需要读取其中登记的 Skill。\n"
+                "收到“检查工作流”或“更新工作流”时，从登记上游的独立副本使用 wanwan.py，\n"
                 "先运行 --doctor；更新先预览确定提交，确认无冲突后按已授权范围应用并验证。\n"
-                "<!-- /ai-workflow -->\n") if relative == "AGENTS.md" else "\n" + ENTRY_MARKER + "\n@AGENTS.md\n<!-- /ai-workflow -->\n"
+                "<!-- /wanwan -->\n") if relative == "AGENTS.md" else "\n" + ENTRY_MARKER + "\n@AGENTS.md\n<!-- /wanwan -->\n"
         changes.append(change_record(project, relative, current + body.encode("utf-8")))
     after_manifest = json_bytes(manifest)
     if not changes and after_manifest == before_manifest:
@@ -527,7 +530,7 @@ def write_file(path, data):
             os.unlink(temporary)
 
 
-def validate_manifest(project, manifest):
+def validate_manifest(project, manifest, legacy=False):
     if (not isinstance(manifest, dict) or manifest.get("version") != 1
             or not isinstance(manifest.get("skills"), dict)
             or not isinstance(manifest.get("upstream"), str)
@@ -568,7 +571,8 @@ def validate_manifest(project, manifest):
         if kind not in LAYER_PREFIX:
             raise ValueError("Layer kind must be overlay, preset or extension")
         path = layer.get("path")
-        if not isinstance(path, str) or "\\" in path or not path.startswith(LAYER_PREFIX[kind]):
+        prefix = LAYER_PREFIX[kind].replace(".wanwan/", ".ai-workflow/") if legacy else LAYER_PREFIX[kind]
+        if not isinstance(path, str) or "\\" in path or not path.startswith(prefix):
             raise ValueError(f"Layer path must live under {LAYER_PREFIX[kind]}")
         if path in seen:
             raise ValueError(f"Duplicate layer path: {path}")
@@ -601,7 +605,9 @@ def rollback(project):
     # Check ALL files before restoring any. Edits after interruption must survive.
     for change in changes:
         relative = change["path"]
-        if relative not in (MANIFEST, "AGENTS.md", "CLAUDE.md") and not re.fullmatch(r"\.(agents|claude)/skills/[a-z0-9-]+/.+", relative):
+        if (relative not in (MANIFEST, OLD_MANIFEST, "AGENTS.md", "CLAUDE.md")
+                and not re.fullmatch(r"\.(agents|claude)/skills/[a-z0-9-]+/.+", relative)
+                and not re.fullmatch(r"\.(wanwan|ai-workflow)/(overlays|presets|extensions)/.+", relative)):
             raise ValueError("Unexpected recovery path")
         current = file_bytes(safe_path(project, relative))
         if current not in (unpack(change["before"]), unpack(change["after"])):
@@ -612,8 +618,9 @@ def rollback(project):
     print("Restored files and source versions from before this update.")
 
 
-def apply_changes(project, changes, checks):
+def apply_changes(project, changes, checks, migration=None):
     journal_path = safe_path(project, JOURNAL)
+    journal_path.parent.mkdir(parents=True, exist_ok=True)
     with journal_path.open("xb") as stream:
         stream.write(json_bytes({"changes": changes}))
         stream.flush()
@@ -625,6 +632,11 @@ def apply_changes(project, changes, checks):
                 raise ValueError(f"File changed since preview: {change['path']}")
             if change["path"] != MANIFEST:
                 write_file(path, unpack(change["after"]))
+        if migration:
+            for layer in migration.get("layers", []):
+                problems = layer_problems(project, migration, layer)
+                if problems:
+                    raise ValueError("\n".join(problems))
         run_checks(project, checks)
         # Checks must be read-only with respect to managed files.
         for change in changes:
@@ -640,10 +652,128 @@ def apply_changes(project, changes, checks):
     print("Update and validation passed; source versions recorded.")
 
 
+def renamed(text):
+    text = text.replace(OLD_MANIFEST, MANIFEST).replace(OLD_JOURNAL, JOURNAL)
+    text = text.replace(".ai-workflow/", ".wanwan/").replace("workflow_update.py", "wanwan.py")
+    text = text.replace("<!-- ai-workflow -->", ENTRY_MARKER).replace("<!-- /ai-workflow -->", "<!-- /wanwan -->")
+    text = re.sub(r"(?m)^## AI 工作流(?=\r?$)", "## wanwan 维护", text)
+    for old, new in LEGACY_NAMES.items():
+        text = re.sub(r"(?<![A-Za-z0-9_-])" + old + r"(?![A-Za-z0-9_-])", new, text)
+    return text
+
+
+def tree_files(project, root):
+    """Never follow directory links, including Windows junctions."""
+    path = safe_path(project, root)
+    if path.is_dir():
+        for child in path.iterdir():
+            yield from tree_files(project, root + "/" + child.name)
+    elif path.is_file():
+        yield root
+    else:
+        raise ValueError(f"Missing or unsupported file: {root}")
+
+
+def migrate(project, source, revision, manifest, original, apply):
+    changes = []
+    obsolete = []
+    destinations = set()
+
+    def create(relative, data):
+        if relative.casefold() in destinations or safe_path(project, relative).exists():
+            raise ValueError(f"Migration target already exists: {relative}")
+        destinations.add(relative.casefold())
+        changes.append({"path": relative, "before": None, "after": pack(data)})
+
+    def retire(relative, data):
+        changes.append({"path": relative, "before": pack(data), "after": None})
+
+    skills = {}
+    for old, entry in manifest["skills"].items():
+        name = LEGACY_NAMES.get(old, old)
+        if name in skills:
+            raise ValueError(f"Duplicate skill after migration: {name}")
+        if old == name:
+            skills[name] = entry
+            continue
+        root = entry["target"]
+        target = root.rsplit("/", 1)[0] + "/" + name
+        if safe_path(project, target).exists() and list(tree_files(project, target)):
+            raise ValueError(f"Migration target already exists: {target}")
+        if set(tree_files(project, root)) != {root + "/" + f for f in entry["files"]}:
+            raise ValueError(f"Missing or unregistered files in {root}")
+        for path, expected in entry["files"].items():
+            relative = root + "/" + path
+            data = file_bytes(safe_path(project, relative))
+            if digest(data) != expected:
+                raise ValueError(f"Preserve local customization before migration: {relative}")
+            retire(relative, data)
+        files = source_files(source, revision, name)
+        if front_matter(files["SKILL.md"].decode("utf-8-sig")).get("name") != name:
+            raise ValueError(f"Invalid upstream skill: {name}")
+        for path, data in files.items():
+            if path.endswith(".py"):
+                ast.parse(data, filename=path)
+            create(target + "/" + path, data)
+        skills[name] = {"target": target, "revision": revision,
+                        "files": {path: digest(data) for path, data in files.items()}}
+        obsolete.append(root)
+    manifest["skills"] = skills
+    for check in manifest["checks"]:
+        check["cwd"] = renamed(check["cwd"])
+        check["argv"] = [renamed(arg) for arg in check["argv"]]
+    for layer in manifest.get("layers", []):
+        old = layer["path"]
+        new = layer["path"] = renamed(old)
+        if layer["kind"] == "overlay":
+            layer["target"] = LEGACY_NAMES.get(layer["target"], layer["target"])
+        for path in tree_files(project, old):
+            data = file_bytes(safe_path(project, path))
+            retire(path, data)
+            if layer["kind"] == "overlay":
+                data = renamed(data.decode("utf-8")).encode("utf-8")
+            create(new + path[len(old):], data)
+    for path in ("AGENTS.md", "CLAUDE.md"):
+        data = file_bytes(safe_path(project, path))
+        if data:
+            updated = renamed(data.decode("utf-8")).encode("utf-8")
+            if data != updated:
+                changes.append({"path": path, "before": pack(data), "after": pack(updated)})
+    validate_manifest(project, manifest)
+    if not skills or not manifest["checks"]:
+        raise ValueError("Migration requires registered skills and read-only checks")
+    retire(OLD_MANIFEST, original)
+    create(MANIFEST, json_bytes(manifest))
+    print(f"Migration to {revision}. Review project CI, docs and ignore rules separately.")
+    for change in changes:
+        print("DELETE" if change["after"] is None else "WRITE", change["path"])
+    if apply:
+        apply_changes(project, changes, manifest["checks"], migration=manifest)
+        for root in obsolete:
+            prune_empty(safe_path(project, root))
+        # Leave unregistered project files untouched.
+        for change in changes:
+            if change["path"].startswith(".ai-workflow/"):
+                parent = safe_path(project, change["path"]).parent
+                while parent != project and parent.is_dir() and not any(parent.iterdir()):
+                    parent.rmdir()
+                    parent = parent.parent
+    else:
+        print("Preview only. Use --apply with this exact revision.")
+
+
 def run(args):
     project = args.project.resolve()
     if not project.is_dir():
         raise ValueError("Project directory does not exist")
+    if safe_path(project, OLD_JOURNAL).exists():
+        raise ValueError("Unfinished legacy transaction. Run the old updater with --rollback first.")
+    old = file_bytes(safe_path(project, OLD_MANIFEST))
+    if old is not None and not args.rollback and not safe_path(project, JOURNAL).exists():
+        if safe_path(project, MANIFEST).exists():
+            raise ValueError("Both legacy and current manifests exist; resolve before updating")
+        if args.install or args.register or args.remove or args.register_layer or args.unregister_layer or args.doctor:
+            raise ValueError("Legacy installation. Preview migration with --source and --revision first.")
     if args.doctor:
         report = doctor(project)
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -687,11 +817,13 @@ def run(args):
         raise ValueError("Use an upstream remote URL without embedded credentials or query parameters")
     manifest_path = safe_path(project, MANIFEST)
     before_manifest = file_bytes(manifest_path)
-    manifest = json.loads(before_manifest) if before_manifest else {
+    manifest = json.loads(old) if old is not None else json.loads(before_manifest) if before_manifest else {
         "version": 1, "upstream": origin, "skills": {}, "checks": []}
-    validate_manifest(project, manifest)
+    validate_manifest(project, manifest, legacy=old is not None)
     if upstream_key(manifest["upstream"]) != upstream_key(origin):
         raise ValueError("Source remote does not match the registered upstream")
+    if old is not None:
+        return migrate(project, source, revision, manifest, old, args.apply)
     if args.install:
         if len(set(args.install)) != len(args.install) or (args.target and len(args.install) != 1):
             raise ValueError("Use distinct skill names; --target requires exactly one skill")

@@ -1,9 +1,9 @@
 ---
-name: wanwan-onboard
+name: wanwan-init
 description: 初始化新工程、接手已有项目、建立或修正项目开发规范和 AGENTS.md，或安装、检查、升级工作流。适用于 Java、Python、Node 及混合仓库。
 ---
 
-# wanwan-onboard 接入与工作流维护
+# wanwan-init 接入与工作流维护
 
 ## 选择入口
 

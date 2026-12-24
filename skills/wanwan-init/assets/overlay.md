@@ -1,5 +1,5 @@
 ---
-target: wanwan-change
+target: wanwan-design
 covers:
   - references/implementation.md#证据、阻塞和交接
 ---
@@ -7,7 +7,7 @@ covers:
 # 团队工作流覆盖层
 
 已安装的 Skill 文件保持上游原样，团队约定写在本覆盖层。更新工作流时只替换
-上游文件，本文件由团队维护，不进入 `.ai-workflow.json` 的安装清单。
+上游文件，本文件由团队维护，不进入 `.wanwan/manifest.json` 的安装清单。
 
 - 适用项目：
 - 维护者：
@@ -22,7 +22,7 @@ covers:
 
 说明本文件是替换、补充还是限定上游的哪一节。例如：
 
-- 替换 `wanwan-change/references/implementation.md` 的「验收证据」小节。
+- 替换 `wanwan-design/references/implementation.md` 的「验收证据」小节。
 - 补充 Java 项目的日志与脱敏约定。
 - 限定“高风险设计”在本团队的适用范围。
 

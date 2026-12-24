@@ -15,11 +15,13 @@
 
 ## 需要更多帮助时
 
-- **新建或接手项目**用 [wanwan-onboard](skills/wanwan-onboard/SKILL.md)。新项目确定结构、规范和首个可运行场景，老项目沿已有链路找代码、契约和验证入口。
-- **深入评审或分批交付**用 [wanwan-change](skills/wanwan-change/SKILL.md)。把反例沿设计、代码和测试走一遍，核对失败后每一方能否找回结果。需要时可直接点名使用。
+- **新建或接手项目**用 [wanwan-init](skills/wanwan-init/SKILL.md)。新项目确定结构、规范和首个可运行场景，老项目沿已有链路找代码、契约和验证入口。
+- **深入评审或分批交付**用 [wanwan-design](skills/wanwan-design/SKILL.md)。把反例沿设计、代码和测试走一遍，核对失败后每一方能否找回结果。需要时可直接点名使用。
 
-两个 Skill 可[分别安装](skills/wanwan-onboard/references/workflow-update.md#首次安装与检查)。首次安装在缺少指引时追加同一份内容。已有项目[升级](skills/wanwan-onboard/references/workflow-update.md#每次更新)只同步登记的 Skill，项目指引由团队维护。
+从旧版更新时，先用新版 [wanwan.py](skills/wanwan-init/scripts/wanwan.py) [预览命名迁移](skills/wanwan-init/references/workflow-update.md#旧名称迁移)。安装版本与团队扩展统一放在 `.wanwan/`。
 
-已有工单和文档继续沿用。使用过本仓库模板的项目可继续查[任务看板及 CI](skills/wanwan-change/references/requirement-lifecycle.md#看板与检查)和[旧名称迁移](skills/wanwan-onboard/references/workflow-update.md#旧名称迁移)。
+两个 Skill 可[分别安装](skills/wanwan-init/references/workflow-update.md#首次安装与检查)。首次安装在缺少指引时追加同一份内容。已有项目[升级](skills/wanwan-init/references/workflow-update.md#每次更新)只同步登记的 Skill，项目指引由团队维护。
+
+已有工单和文档继续沿用。使用过本仓库模板的项目可继续查[任务看板及 CI](skills/wanwan-design/references/requirement-lifecycle.md#看板与检查)和[旧名称迁移](skills/wanwan-init/references/workflow-update.md#旧名称迁移)。
 
 [设计取舍](DESIGN.md) · [维护与回归](AGENTS.md#验证) · [评测](evals/README.md)

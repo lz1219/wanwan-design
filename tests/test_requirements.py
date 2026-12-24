@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills/wanwan-change/scripts/requirements.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/wanwan-design/scripts/requirements.py"
 
 
 class RequirementsTests(unittest.TestCase):
@@ -213,8 +213,8 @@ class RequirementsTests(unittest.TestCase):
         self.board.write_text(
             "# 需求看板\n\n## 本轮安排\n先核对 T8 导出版本。\n"
             + "[交接](export/tasks.md#长锚点)" * 48 + "\n开发缺口见 T6。\n"
-            "```\n<!-- ai-workflow:board -->\n仅为示例\n```\n"
-            "<!-- ai-workflow:board -->\n生成的旧摘要\n<!-- /ai-workflow:board -->\n",
+            "```\n<!-- wanwan:board -->\n仅为示例\n```\n"
+            "<!-- wanwan:board -->\n生成的旧摘要\n<!-- /wanwan:board -->\n",
             encoding="utf-8-sig")
         before = self.board.read_bytes()
         out = self.run_board(self.project, "--next").stdout
@@ -315,7 +315,7 @@ class RequirementsTests(unittest.TestCase):
             "| T4 | 依赖 | 阻塞 | AC-1 | — | 等待服务恢复 |",
         ]))
         self.board.write_text("# 需求看板\n\n先复核候选版本。\n"
-                              "<!-- ai-workflow:board -->\n<!-- /ai-workflow:board -->\n",
+                              "<!-- wanwan:board -->\n<!-- /wanwan:board -->\n",
                               encoding="utf-8")
         result = self.run_board(self.project, "--write")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -517,8 +517,8 @@ class RequirementsTests(unittest.TestCase):
 
     def test_team_index_is_preserved_until_a_region_is_selected(self):
         self.create_requirement()
-        start = b"<!-- ai-workflow:board -->"
-        end = b"<!-- /ai-workflow:board -->"
+        start = b"<!-- wanwan:board -->"
+        end = b"<!-- /wanwan:board -->"
         prefix = b"\xef\xbb\xbf# Team index\r\n\r\n```md\r\n" + start + b"\r\n" + end + b"\r\n```\r\n"
         suffix = b"\r\n## Release notes\r\nKeep this note."
         for markers in (b"", start, end, end + b"\r\n" + start, start + b"\r\n" + start + b"\r\n" + end):
@@ -648,7 +648,7 @@ class RequirementsTests(unittest.TestCase):
         self.board.write_text(legacy.replace("待办 1", "待办 2"), encoding="utf-8")
         self.assertEqual(self.run_board(self.project, "--check").returncode, 1)
         self.assertEqual(self.run_board(self.project, "--write").returncode, 0)
-        self.assertIn("<!-- ai-workflow:board -->", self.board.read_text(encoding="utf-8"))
+        self.assertIn("<!-- wanwan:board -->", self.board.read_text(encoding="utf-8"))
         self.assertIn("待办 1", self.board.read_text(encoding="utf-8"))
 
     def test_detached_blocked_task_is_reported_before_board_is_replaced(self):

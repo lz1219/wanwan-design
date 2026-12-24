@@ -10,8 +10,8 @@ import unittest
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills/wanwan-onboard/scripts/workflow_update.py"
-spec = importlib.util.spec_from_file_location("workflow_update", SCRIPT)
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/wanwan-init/scripts/wanwan.py"
+spec = importlib.util.spec_from_file_location("wanwan", SCRIPT)
 updater = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(updater)
 
@@ -75,6 +75,67 @@ class WorkflowUpdateTests(unittest.TestCase):
 
     def manifest(self):
         return json.loads((self.project / updater.MANIFEST).read_text(encoding="utf-8"))
+
+    def legacy_project(self):
+        old = "wanwan-change"
+        self.installed.rename(self.installed.with_name(old))
+        manifest = self.manifest()
+        entry = manifest["skills"].pop("example")
+        entry["target"] = ".agents/skills/" + old
+        manifest["skills"][old] = entry
+        layer = ".ai-workflow/overlays/wanwan-change.md"
+        overlay = self.project / layer
+        overlay.parent.mkdir(parents=True)
+        overlay.write_bytes(b"---\ntarget: wanwan-change\n---\nTeam rules\n")
+        manifest["layers"] = [{"kind": "overlay", "target": old, "path": layer}]
+        manifest["checks"][0]["argv"].append(entry["target"])
+        (self.project / updater.MANIFEST).unlink()
+        (self.project / updater.OLD_MANIFEST).write_bytes(updater.json_bytes(manifest))
+        (self.project / "AGENTS.md").write_bytes(b"Team\r\nwanwan-change .ai-workflow.json\r\n")
+        new = self.source / "skills/wanwan-design"
+        new.mkdir()
+        (new / "SKILL.md").write_bytes(b"---\nname: wanwan-design\n---\n")
+        self.commit()
+
+    def test_migration_preview_apply_and_repeat(self):
+        self.legacy_project()
+        before = self.snapshot()
+        preview = self.run_update()
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(before, self.snapshot())
+        result = self.run_update("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.project / updater.OLD_MANIFEST).exists())
+        self.assertFalse(self.installed.with_name("wanwan-change").exists())
+        self.assertEqual((self.project / "AGENTS.md").read_bytes(), b"Team\r\nwanwan-design .wanwan/manifest.json\r\n")
+        self.assertEqual(self.manifest()["checks"][0]["argv"][-1], ".agents/skills/wanwan-design")
+        self.assertEqual((self.project / ".wanwan/overlays/wanwan-design.md").read_bytes(),
+                         b"---\ntarget: wanwan-design\n---\nTeam rules\n")
+        after = self.snapshot()
+        self.assertIn("Already up to date", self.run_update("--apply").stdout)
+        self.assertEqual(after, self.snapshot())
+
+    def test_failed_migration_restores_old_layout(self):
+        self.legacy_project()
+        old = self.project / updater.OLD_MANIFEST
+        old.write_bytes(old.read_bytes().replace(b'"pass"', b'"raise SystemExit(23)"'))
+        before = self.snapshot()
+        result = self.run_update("--apply")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Restored files", result.stdout)
+        self.assertEqual(before, self.snapshot())
+
+    def test_migration_refuses_collision_and_customization(self):
+        self.legacy_project()
+        for path in (updater.MANIFEST, ".wanwan/overlays/wanwan-design.md",
+                     ".agents/skills/wanwan-change/custom.md"):
+            target = self.project / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"local")
+            before = self.snapshot()
+            self.assertNotEqual(self.run_update("--apply").returncode, 0)
+            self.assertEqual(before, self.snapshot())
+            target.unlink()
 
     def test_preview_then_update_preserves_customizations_and_project_docs(self):
         new = self.upgrade()
@@ -357,13 +418,13 @@ class WorkflowUpdateTests(unittest.TestCase):
         updated = self.run_update("--apply", "--revision", revision)
         self.assertEqual(updated.returncode, 0, updated.stderr)
 
-        overlay = self.project / ".ai-workflow/overlays/example.md"
+        overlay = self.project / ".wanwan/overlays/example.md"
         overlay.parent.mkdir(parents=True)
         overlay.write_text(
             "---\ntarget: example\ncovers:\n  - SKILL.md#使用\n---\n\n# 团队覆盖\n",
             encoding="utf-8",
         )
-        registered = self.run_update("--register-layer", "overlay", ".ai-workflow/overlays/example.md")
+        registered = self.run_update("--register-layer", "overlay", ".wanwan/overlays/example.md")
         self.assertEqual(registered.returncode, 0, registered.stderr)
         self.assertEqual(self.manifest()["layers"][0]["covers"], ["SKILL.md#使用"])
         self.assertEqual(self.run_update("--doctor").returncode, 0)
@@ -379,24 +440,24 @@ class WorkflowUpdateTests(unittest.TestCase):
         self.assertEqual(drifted.returncode, 1, drifted.stdout)
         self.assertIn("covered section no longer exists", drifted.stdout)
 
-        removed = self.run_update("--unregister-layer", ".ai-workflow/overlays/example.md")
+        removed = self.run_update("--unregister-layer", ".wanwan/overlays/example.md")
         self.assertEqual(removed.returncode, 0, removed.stderr)
         self.assertEqual(self.run_update("--doctor").returncode, 0)
 
     def test_preset_and_extension_layers_are_validated(self):
-        preset = self.project / ".ai-workflow/presets/team.json"
+        preset = self.project / ".wanwan/presets/team.json"
         preset.parent.mkdir(parents=True)
         preset.write_text(json.dumps({
             "name": "team", "stack": "python", "runtime": {"python": "3.9"},
             "build": {"commands": {"test": "python -m unittest"}}, "conventions": {},
         }), encoding="utf-8")
-        extension = self.project / ".ai-workflow/extensions/db/SKILL.md"
+        extension = self.project / ".wanwan/extensions/db/SKILL.md"
         extension.parent.mkdir(parents=True)
         extension.write_text("---\nname: db\ndescription: Database helper\n---\n", encoding="utf-8")
 
         for kind, path in (
-            ("preset", ".ai-workflow/presets/team.json"),
-            ("extension", ".ai-workflow/extensions/db"),
+            ("preset", ".wanwan/presets/team.json"),
+            ("extension", ".wanwan/extensions/db"),
         ):
             result = self.run_update("--register-layer", kind, path)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -441,9 +502,9 @@ class WorkflowUpdateTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
 
     def design_fixture(self):
-        skill = self.source / "skills/wanwan-change"
+        skill = self.source / "skills/wanwan-design"
         skill.mkdir()
-        (skill / "SKILL.md").write_bytes(b"---\nname: wanwan-change\n---\n")
+        (skill / "SKILL.md").write_bytes(b"---\nname: wanwan-design\n---\n")
         guide = self.source / "wanwan-design/AGENTS.md"
         guide.parent.mkdir()
         guide.write_bytes(b"## wanwan-design\n\nReview the failure path.\n")
@@ -455,7 +516,7 @@ class WorkflowUpdateTests(unittest.TestCase):
         revision = self.design_fixture()
         entry = self.project / "AGENTS.md"
         entry.write_bytes(b"# Team rules")
-        args = ("--revision", revision, "--install", "wanwan-change")
+        args = ("--revision", revision, "--install", "wanwan-design")
         before = self.snapshot()
         preview = self.run_update(*args, "--dry-run")
         self.assertEqual(preview.returncode, 0, preview.stderr)
@@ -472,7 +533,7 @@ class WorkflowUpdateTests(unittest.TestCase):
         entry = self.project / "AGENTS.md"
         original = b"# Team\r\n## wanwan-design\r\nLocal guidance.\r\n"
         entry.write_bytes(original)
-        result = self.run_update("--revision", revision, "--install", "wanwan-change")
+        result = self.run_update("--revision", revision, "--install", "wanwan-design")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(entry.read_bytes().startswith(original))
         self.assertEqual(entry.read_bytes().count(b"## wanwan-design"), 1)
@@ -480,29 +541,29 @@ class WorkflowUpdateTests(unittest.TestCase):
         self.assertIn(updater.ENTRY_MARKER.encode(), entry.read_bytes())
 
     def test_install_maps_legacy_name_to_current_skill(self):
-        legacy = self.source / "skills/wanwan-onboard"
+        legacy = self.source / "skills/wanwan-init"
         legacy.mkdir()
-        (legacy / "SKILL.md").write_text("---\nname: wanwan-onboard\n---\nv1\n", encoding="utf-8")
+        (legacy / "SKILL.md").write_text("---\nname: wanwan-init\n---\nv1\n", encoding="utf-8")
         self.commit()
         result = self.run_update("--install", "project-onboard")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((self.project / ".agents/skills/wanwan-onboard/SKILL.md").is_file())
-        self.assertIn("wanwan-onboard", self.manifest()["skills"])
+        self.assertTrue((self.project / ".agents/skills/wanwan-init/SKILL.md").is_file())
+        self.assertIn("wanwan-init", self.manifest()["skills"])
         self.assertNotIn("project-onboard", self.manifest()["skills"])
 
     def test_relay_aliases_install_wanwan_skills_and_reject_duplicates(self):
-        for name in ("wanwan-onboard", "wanwan-change"):
+        for name in ("wanwan-init", "wanwan-design"):
             folder = self.source / "skills" / name
             folder.mkdir()
             (folder / "SKILL.md").write_text(f"---\nname: {name}\n---\nv1\n", encoding="utf-8")
         self.commit()
         before = self.snapshot()
-        duplicate = self.run_update("--install", "relay-change", "wanwan-change")
+        duplicate = self.run_update("--install", "relay-change", "wanwan-design")
         self.assertIn("map to the same skill", duplicate.stderr)
         self.assertEqual(before, self.snapshot())
         result = self.run_update("--install", "relay-onboard", "relay-change")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(set(self.manifest()["skills"]), {"example", "wanwan-onboard", "wanwan-change"})
+        self.assertEqual(set(self.manifest()["skills"]), {"example", "wanwan-init", "wanwan-design"})
 
     def test_update_refuses_legacy_manifest_until_migrated(self):
         moved = self.project / ".agents/skills/project-onboard"

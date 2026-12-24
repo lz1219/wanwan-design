@@ -59,8 +59,8 @@ def prepare(args):
         workflow_id = fingerprint(skill_files)
         for name, data in skill_files.items():
             files[".agents/" + name] = data
-        files["AGENTS.md"] += ("\nAI 工作流按需使用：接入或探查见 .agents/skills/wanwan-onboard/SKILL.md；"
-                               "需求、设计、实施与验收约定见 .agents/skills/wanwan-change/SKILL.md。\n")
+        files["AGENTS.md"] += ("\nAI 工作流按需使用：接入或探查见 .agents/skills/wanwan-init/SKILL.md；"
+                               "需求、设计、实施与验收约定见 .agents/skills/wanwan-design/SKILL.md。\n")
     workspace = trial / "workspace"
     workspace.mkdir(parents=True)
     for name, data in files.items():

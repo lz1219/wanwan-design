@@ -20,9 +20,9 @@ ONBOARD = ("接入", "初始化", "安装", "更新工作流", "AGENTS", "monore
 
 def route(text):
     if any(word in text for word in CHANGE):
-        return "wanwan-change"
+        return "wanwan-design"
     if any(word in text for word in ONBOARD):
-        return "wanwan-onboard"
+        return "wanwan-init"
     return "none"
 
 

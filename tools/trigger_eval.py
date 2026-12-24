@@ -2,12 +2,12 @@
 
 Inputs are two JSON Lines files. Cases label each request:
 
-    {"utterance": "把这个仓库接入一下", "expected": "wanwan-onboard"}
+    {"utterance": "把这个仓库接入一下", "expected": "wanwan-init"}
     {"utterance": "解释这段 Java 代码", "expected": null}
 
 Predictions record the skill a runner chose for the same request:
 
-    {"utterance": "把这个仓库接入一下", "predicted": "wanwan-onboard"}
+    {"utterance": "把这个仓库接入一下", "predicted": "wanwan-init"}
 
 `expected` and `predicted` use the installed skill directory name; null means
 "should not trigger a workflow skill". The scorer is offline: predictions can be
