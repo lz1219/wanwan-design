@@ -440,6 +440,45 @@ class WorkflowUpdateTests(unittest.TestCase):
         self.assertIn("local changes", result.stderr)
         self.assertEqual(self.snapshot(), before)
 
+    def design_fixture(self):
+        skill = self.source / "skills/wanwan-change"
+        skill.mkdir()
+        (skill / "SKILL.md").write_bytes(b"---\nname: wanwan-change\n---\n")
+        guide = self.source / "wanwan-design/AGENTS.md"
+        guide.parent.mkdir()
+        guide.write_bytes(b"## wanwan-design\n\nReview the failure path.\n")
+        revision = self.commit()
+        guide.write_bytes(b"uncommitted instructions")
+        return revision
+
+    def test_install_adds_pinned_design_guide_once(self):
+        revision = self.design_fixture()
+        entry = self.project / "AGENTS.md"
+        entry.write_bytes(b"# Team rules")
+        args = ("--revision", revision, "--install", "wanwan-change")
+        before = self.snapshot()
+        preview = self.run_update(*args, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(self.snapshot(), before)
+        result = self.run_update(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(entry.read_bytes().startswith(b"# Team rules\n\n## wanwan-design\n\nReview the failure path.\n"))
+        after = self.snapshot()
+        self.assertEqual(self.run_update(*args).returncode, 0)
+        self.assertEqual(self.snapshot(), after)
+
+    def test_install_keeps_team_design_section(self):
+        revision = self.design_fixture()
+        entry = self.project / "AGENTS.md"
+        original = b"# Team\r\n## wanwan-design\r\nLocal guidance.\r\n"
+        entry.write_bytes(original)
+        result = self.run_update("--revision", revision, "--install", "wanwan-change")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(entry.read_bytes().startswith(original))
+        self.assertEqual(entry.read_bytes().count(b"## wanwan-design"), 1)
+        self.assertNotIn(b"Review the failure path", entry.read_bytes())
+        self.assertIn(updater.ENTRY_MARKER.encode(), entry.read_bytes())
+
     def test_install_maps_legacy_name_to_current_skill(self):
         legacy = self.source / "skills/wanwan-onboard"
         legacy.mkdir()

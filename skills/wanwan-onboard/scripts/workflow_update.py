@@ -331,6 +331,24 @@ def change_record(project, relative, data):
     return {"path": relative, "before": pack(before), "after": pack(data)} if before != data else None
 
 
+def initial_guidance(source, revision, current):
+    """Seed the project-owned section once, from the same Git commit as the skills."""
+    if re.search(rb"(?im)^[ \t]*#{1,6}[ \t]+wanwan-design[ \t#]*\r?$", current.removeprefix(b"\xef\xbb\xbf")):
+        return current
+    path = "wanwan-design/AGENTS.md"
+    entry = git(source, "ls-tree", revision, "--", path)
+    if not entry:  # Older releases and independent skill repositories.
+        return current
+    if not entry.startswith(b"100644 blob "):
+        raise ValueError(f"Expected a regular file at {path}")
+    guide = git(source, "cat-file", "blob", f"{revision}:{path}").decode("utf-8-sig").strip()
+    if guide.splitlines()[:1] != ["## wanwan-design"] or ENTRY_MARKER in guide:
+        raise ValueError(f"Invalid project guidance at {path}")
+    print(f"APPEND {path} to project AGENTS.md")
+    gap = b"" if not current else (b"\n" if current.endswith(b"\n") else b"\n\n")
+    return current + gap + guide.encode("utf-8") + b"\n"
+
+
 def install(project, source, revision, manifest, before_manifest, args):
     changes = []
     for name in args.install:
@@ -380,9 +398,10 @@ def install(project, source, revision, manifest, before_manifest, args):
         current = file_bytes(safe_path(project, relative)) or b""
         if ENTRY_MARKER.encode() in current:
             continue
+        if relative == "AGENTS.md" and set(args.install) & {"wanwan-onboard", "wanwan-change"}:
+            current = initial_guidance(source, revision, current)
         body = ("\n" + ENTRY_MARKER + "\n## AI 工作流\n\n"
                 "安装位置、源版本与检查命令见 `.ai-workflow.json`。按任务需要读取其中登记的 Skill。\n"
-                "局部修复直接复现和验证。接手先看项目目标、当前交接和实际版本，沿用已有设计与任务。\n"
                 "收到“检查工作流”或“更新工作流”时，从登记上游的独立副本使用 workflow_update.py，\n"
                 "先运行 --doctor；更新先预览确定提交，确认无冲突后按已授权范围应用并验证。\n"
                 "<!-- /ai-workflow -->\n") if relative == "AGENTS.md" else "\n" + ENTRY_MARKER + "\n@AGENTS.md\n<!-- /ai-workflow -->\n"
