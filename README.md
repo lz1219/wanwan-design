@@ -22,6 +22,6 @@
 
 两个 Skill 可[分别安装](skills/wanwan-init/references/workflow-update.md#首次安装与检查)。首次安装在缺少指引时追加同一份内容。已有项目[升级](skills/wanwan-init/references/workflow-update.md#每次更新)只同步登记的 Skill，项目指引由团队维护。
 
-已有工单和文档继续沿用。使用过本仓库模板的项目可继续查[任务看板及 CI](skills/wanwan-design/references/requirement-lifecycle.md#看板与检查)和[旧名称迁移](skills/wanwan-init/references/workflow-update.md#旧名称迁移)。
+已有工单和文档继续沿用。同一目标按可验收的结果拆任务，不同目标能独立交付时再拆需求。[新建独立需求](skills/wanwan-design/references/requirement-lifecycle.md#新建独立需求)时同时创建 `design.md` 和 `tasks.md`。使用过本仓库模板的项目可继续查[任务看板及 CI](skills/wanwan-design/references/requirement-lifecycle.md#看板与检查)和[旧名称迁移](skills/wanwan-init/references/workflow-update.md#旧名称迁移)。
 
 [设计取舍](DESIGN.md) · [维护与回归](AGENTS.md#验证) · [评测](evals/README.md)

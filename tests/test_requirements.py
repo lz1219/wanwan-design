@@ -26,6 +26,29 @@ class RequirementsTests(unittest.TestCase):
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         )
 
+    def test_new_creates_pair_without_enabling_board(self):
+        name = "Req-20261224-预约退信"
+        result = self.run_board(self.project, "--new", name)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        folder = self.design_root / name
+        self.assertEqual({p.name for p in folder.iterdir()}, {"design.md", "tasks.md"})
+        self.assertIn('# 预约退信', (folder / "design.md").read_text("utf-8"))
+        self.assertIn("| T1 |", (folder / "tasks.md").read_text("utf-8"))
+        self.assertFalse(self.board.exists())
+        review = self.run_board(self.project, "--review", name)
+        self.assertEqual(review.returncode, 0, review.stderr)
+        self.assertFalse(review.stderr)
+
+    def test_new_preserves_existing_design_and_rejects_invalid_paths(self):
+        folder = self.design_root / "Req-20261224-旧版"
+        folder.mkdir(parents=True)
+        original = folder / "design.md"
+        original.write_bytes(b"approved")
+        for name in (folder.name, "Req-20261224-../other", "Req-20260230-日期", "Req-20261224-"):
+            self.assertNotEqual(self.run_board(self.project, "--new", name).returncode, 0)
+        self.assertEqual(original.read_bytes(), b"approved")
+        self.assertEqual(list(folder.iterdir()), [original])
+
     def test_write_rejects_missing_project_without_creating_it(self):
         missing = self.project / "missing"
         result = self.run_board(missing, "--write")

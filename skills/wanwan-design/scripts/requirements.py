@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter, defaultdict, deque
+from datetime import datetime
 from graphlib import CycleError, TopologicalSorter
 from itertools import zip_longest
 import json
@@ -11,7 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.parse import quote
 
 
@@ -807,10 +808,37 @@ def write_board(board, original, updated):
         temporary.unlink(missing_ok=True)
 
 
+def new_requirement(root, name):
+    match = re.fullmatch(r'Req-([0-9]{8})-([^<>:"/\\|?*\x00-\x1f]+)', name)
+    if not match or not match[2].strip() or name.endswith((" ", ".")):
+        raise ValueError("请输入单个需求目录名 Req-YYYYMMDD-需求名称")
+    datetime.strptime(match[1], "%Y%m%d")
+    title = match[2].strip()
+    target = root / name
+    if target.exists() or target.is_symlink():
+        raise ValueError(f"需求目录已存在，请核对原设计和任务：{target}")
+    assets = Path(__file__).resolve().parents[1] / "assets"
+    design = (assets / "design.md").read_text(encoding="utf-8")
+    design = design.replace('"需求名称"', json.dumps(title, ensure_ascii=False), 1)
+    design = design.replace("# 需求名称", "# " + title, 1)
+    tasks = (assets / "tasks.md").read_bytes()
+    root.mkdir(parents=True, exist_ok=True)
+    # Publish the pair together. Board discovery only sees direct children.
+    with TemporaryDirectory(dir=root) as staging:
+        pair = Path(staging) / name
+        pair.mkdir()
+        (pair / "design.md").write_bytes(design.encode("utf-8"))
+        (pair / "tasks.md").write_bytes(tasks)
+        read_design(pair / "design.md")
+        pair.rename(target)
+    print(f"已创建 {target} 下的 design.md 和 tasks.md。请填写实际验收场景与任务，替换占位内容。")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path.cwd())
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--new", metavar="Req-YYYYMMDD-需求名称", help="为一项新需求同时创建 design.md 和 tasks.md")
     mode.add_argument("--write", action="store_true", help="更新 docs/design/README.md")
     mode.add_argument("--check", action="store_true", help="检查需求关系、任务记录和看板时效")
     mode.add_argument("--open", dest="unfinished", metavar="需求目录名", help="只读查看未完任务、行号与交接")
@@ -830,6 +858,9 @@ def main():
     try:
         if not project.is_dir():
             raise ValueError(f"项目目录不存在或不是目录：{project}")
+        if args.new is not None:
+            new_requirement(root, args.new)
+            return 0
         if args.search is not None:
             if not args.search.strip():
                 parser.error("--search 需要非空关键词")
