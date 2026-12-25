@@ -34,6 +34,32 @@ class RequirementsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
+    def test_retry_investigation_updates_task_without_changing_design(self):
+        self.ok("--create", "预约重试")
+        folder = self.design_root / "REQ-000000-预约重试"
+        design = folder / "design.md"
+        tasks = folder / "tasks.md"
+        spec = design.read_text("utf8")
+        self.assertNotIn("待确认与决策", spec)
+        self.assertNotIn("引用测试或联调证据", spec)
+        self.assertIn("](tasks.md)", spec)
+        spec = spec.replace("填写核心场景", "预约超时后重试").replace("填写可验证结果", "不得重复占位")
+        design.write_text(spec, encoding="utf8")
+        original = design.read_bytes()
+        pending = "进行中 | AC000000-1 | 模拟重试占位两次 | 【缺陷】待确认原预约识别方式 |"
+        row = tasks.read_text("utf8").replace("待办 | AC000000-1 | — | — |", pending)
+        tasks.write_text(row, encoding="utf8")
+        self.assertIn("原预约识别方式", self.ok("--triage", "T000000-1"))
+        self.ok("--write")
+        self.assertIn("原预约识别方式", self.board.read_text("utf8"))
+        done = "完成 | AC000000-1 | 重试仅占位一次 | test_retry 通过 |"
+        tasks.write_text(row.replace(pending, done), encoding="utf8")
+        self.ok("--review", "REQ-000000")
+        self.ok("--write")
+        self.ok("--check")
+        self.assertNotIn("原预约识别方式", self.board.read_text("utf8"))
+        self.assertEqual(design.read_bytes(), original)
+
     def test_numbered_creation_serializes_and_never_recycles(self):
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(pool.map(lambda n: self.ok("--create", str(n)), range(4)))
@@ -212,8 +238,8 @@ with req.ids.locked(Path(sys.argv[1])):
                 "| AC-4 | 空结果 | CSV 仅有表头 |\n"
                 "| AC-5 | 无权访问 | HTTP 403 |\n"
                 "| AC-6 | 重复请求 | 响应一致 |",
-            ).replace(
-                "## 4. 待确认与决策",
+            ) + (
+                "\n## 3. 实施、验证与发布\n"
                 "| 验收项 | 验证安排 | 证据链接 |\n"
                 "|---|---|---|\n"
                 "| AC-3 | 收到脱敏台账后按部门对账（已确认延期） | — |\n"
@@ -224,8 +250,7 @@ with req.ids.locked(Path(sys.argv[1])):
                 "| 验收项 | 验证方式 |\n"
                 "|---|---|\n"
                 "| AC-5 | 这里只是示例 |\n"
-                "```\n\n"
-                "## 4. 待确认与决策",
+                "```\n"
             ),
             encoding="utf-8",
         )
