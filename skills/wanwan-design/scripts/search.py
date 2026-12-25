@@ -69,6 +69,13 @@ def search_candidate(path, match, *, exact_id):
     if not location and (match(name) or match(design["title"])):
         location = "design.md:1"
 
+    body_hit = None
+    for entry in design["body"]:
+        hit = match(entry.text)
+        if hit:
+            start = max(0, hit.start() - 45)
+            body_hit = f"tasks.md:{entry.number}  {entry.owner} {entry.text[start:start + 140]}"
+            break
     pending = []
     history = None
     linked_source = None
@@ -91,13 +98,15 @@ def search_candidate(path, match, *, exact_id):
                 linked_source = criteria[min(linked)]
             pending.append(text)
     source = linked_source or next(iter(criteria.values()), location)
-    if not (source or history or pending):
+    if not (source or body_hit or history or pending):
         return None
     result = [f"docs/design/{name} · {design['title'][:100]}"]
     if design.get("archived"):
         result.append(archive_label(design))
     if source:
         result.append(source)
+    if body_hit:
+        result.append(body_hit)
     if history and not pending:
         result.append(history)
     result.extend(pending[:2])
@@ -215,6 +224,18 @@ def phase_view(designs, phase):
     return "\n".join([f"{phase} {len(lines)} 项", *lines])
 
 
+def unassigned(scope):
+    hints = []
+    for key, design in scope.items():
+        pending = [entry for entry in design["body"] if entry.unassigned]
+        if pending:
+            text = " ".join(entry.text for entry in pending)
+            hints.append(f"未关联任务的待确认内容 docs/design/{key}/tasks.md:{pending[0].number}  {preview(text, 360)}")
+    if len(hints) > ACTIVE_LIMIT:
+        return hints[:ACTIVE_LIMIT] + [f"另有 {len(hints) - ACTIVE_LIMIT} 个需求，按需求用 --next 核对。"]
+    return hints
+
+
 def triage(designs, selected):
     """List all active rows and explicit numbered handoffs without inferring status."""
     tasks = [(key, t) for key, d in live_designs(designs).items() for t in d["tasks"] or []]
@@ -229,6 +250,9 @@ def triage(designs, selected):
              "未分类需核对代码和验收条件。共用证据不代表可以合并或完成。"]
     if not selected:
         lines.append("分批用 --triage 任务编号 ... 查看验收原文，再查调用处和测试。")
+    keys = {key for key, _ in active}
+    lines.extend(unassigned({key: d for key, d in live_designs(designs).items()
+                             if not selected or key in keys}))
     for phase in (*PHASES["进行中"], "未分类"):
         if not phases[phase]:
             continue
@@ -239,6 +263,11 @@ def triage(designs, selected):
                 lines.append(f"docs/design/{key}/tasks.md:{task['line']}  {task_lines(task)}")
                 if not selected:
                     continue
+                details = [f"  tasks.md:{entry.number}  {entry.text}" for entry in designs[key]["body"]
+                           if entry.owner == task["id"]]
+                if details:
+                    text = "\n".join(details)
+                    lines.append(text if len(text) <= 1200 else text[:1200] + "…（截断，详见原文）")
                 for ac in sorted(task["acceptance"]):
                     if (key, ac) not in shown:
                         shown.add((key, ac))
@@ -338,6 +367,7 @@ def next_tasks(designs, name, root):
     lines = handoff_intro(root, name)
     hint = "用 --open 查看全部未完任务。" if name else "用 --next 需求目录名 核对交接和证据。"
     lines.append("接手候选 · 任务抽样不代表优先级。" + hint)
+    lines.extend(unassigned(scope))
     counts = Counter(t["status"] for d in scope.values() for t in d["tasks"] or [])
     missing = [k for k, d in scope.items() if d["tasks"] is None]
     if missing:

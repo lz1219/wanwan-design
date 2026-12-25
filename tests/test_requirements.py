@@ -60,6 +60,44 @@ class RequirementsTests(unittest.TestCase):
         self.assertNotIn("原预约识别方式", self.board.read_text("utf8"))
         self.assertEqual(design.read_bytes(), original)
 
+    def test_phase_after_receipt_and_ambiguous_history(self):
+        self.add_design("样本", rows="\n".join([
+            "| T1 | 对账 | 进行中 | AC-1 | 预发通过 | QA-72；【待业务验收】等生产样本 |",
+            "| T2 | 归因 | 进行中 | — | — | 原【缺陷】现【开发中】状态待查 |",
+            "| T3 | 旧版 | 完成 | — | 修复 | 旧【缺陷】QA-83 已验收 |",
+        ]))
+        self.assertIn("T1", self.ok("--phase", "待业务验收"))
+        self.assertNotIn("T1", self.ok("--phase", "未分类"))
+        self.assertIn("阶段", self.ok("--triage"))
+        self.assertIn("T2", self.ok("--phase", "未分类"))
+        self.ok("--write")
+        self.ok("--check")
+        self.assertIn("QA-72", self.board.read_text("utf8"))
+
+    def test_task_body_search_and_scoped_handoff(self):
+        self.ok("--create", "共享")
+        path = self.design_root / "REQ-000000-共享/tasks.md"
+        text = path.read_text("utf8").replace(
+            "待办 | AC000000-1 | — | — |",
+            "进行中 | AC000000-1 | — | 【缺陷】复现 |\n"
+            "| T000000-10 | 其他 | 进行中 | — | — | — |",
+        )
+        text += ("\n## 证据\n### T000000-1 · 重试\n#### 现场\n回执 E-9 仍显示旧值\n"
+                 "### T000000-10 · 跨仓\n只属于另一个任务\n"
+                 "## 未决问题\n- 允许转发还是仅限本人？\n- 周五确认转分享\n```\n示例不计\n```\n")
+        path.write_text(text, encoding="utf8")
+        focused = self.ok("--triage", "T000000-1")
+        self.assertIn("回执 E-9", focused)
+        self.assertNotIn("只属于另一个任务", focused)
+        self.assertIn("周五确认转分享", focused)
+        self.assertIn("周五确认转分享", self.ok("--next"))
+        self.assertIn("未关联", self.ok("--next"))
+        self.assertIn("未关联", self.ok("--next", "REQ-000000"))
+        self.assertIn("tasks.md:", self.ok("--search", "E-9"))
+        self.assertIn("周五确认转分享", self.ok("--search", "转分享"))
+        self.assertIn("未命中", self.ok("--search", "示例不计"))
+        self.assertEqual(path.read_text("utf8"), text)
+
     def test_numbered_creation_serializes_and_never_recycles(self):
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(pool.map(lambda n: self.ok("--create", str(n)), range(4)))

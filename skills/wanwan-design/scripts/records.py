@@ -3,6 +3,7 @@
 import json
 import re
 import subprocess
+from typing import NamedTuple
 from graphlib import CycleError
 from graphlib import TopologicalSorter
 
@@ -21,6 +22,7 @@ PHASES = {
     "待办": ("近期", "后置"),
 }
 PHASE_NAMES = tuple(name for group in PHASES.values() for name in group)
+PHASE_MARK = re.compile("【(" + "|".join(PHASE_NAMES) + ")】")
 UNMARKED = {"进行中": "未分类", "待办": "未排期"}
 HANDOFF_MARK = "【交接】"
 
@@ -113,7 +115,8 @@ def read_design(path, *, review=False, lines=None):
         criteria, verification = acceptance_data(lines, numbered="requirement_id" in metadata)
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
-    metadata["tasks"], metadata["task_notes"] = read_tasks(path.with_name("tasks.md"), criteria.keys())
+    metadata["tasks"], metadata["task_notes"], metadata["body"] = read_tasks(
+        path.with_name("tasks.md"), criteria.keys())
     ids.check_owner(path.parent.name, metadata, criteria)
     if review:
         metadata["criteria"] = criteria
@@ -123,7 +126,7 @@ def read_design(path, *, review=False, lines=None):
 
 def read_tasks(path, acceptance_ids):
     if not path.is_file():
-        return None, []
+        return None, [], []
     lines = list(visible_lines(path.read_text(encoding="utf-8-sig").splitlines()))
     rows = [table_cells(line) for line in lines]
     header = table_cells(TASK_HEADER)
@@ -198,13 +201,24 @@ def read_tasks(path, acceptance_ids):
         unknown = references - malformed - acceptance_ids
         if unknown:
             report(index, f"{task_id} 引用了未知验收项：{'、'.join(sorted(unknown))}。请核对 design.md 中的已定义编号")
-        phase = next((p for p in PHASE_NAMES if evidence.startswith(f"【{p}】")), None)
-        if phase:
-            note = evidence.removeprefix(f"【{phase}】").strip()
+        marks = list(PHASE_MARK.finditer(evidence))
+        phase = None
+        ambiguous = False
+        if marks and marks[0].start() == 0:
+            phase = marks[0][1]
+            note = evidence[marks[0].end():].strip()
             if phase not in PHASES.get(status, ()):
                 report(index, f"{task_id} 的【{phase}】与状态{status}不匹配，请更新或移除标记")
-            elif note in EMPTY_CELLS or any(note.startswith(f"【{p}】") for p in PHASE_NAMES):
+            elif note in EMPTY_CELLS or PHASE_MARK.match(note):
                 report(index, f"{task_id} 只标一个阶段，并在标记后写下一步或条件")
+            elif len(marks) > 1:
+                phase, ambiguous = None, True
+        elif marks and status in PHASES:
+            # Older receipts can precede the marker. Never pick one of several by order.
+            if len(marks) == 1 and marks[0][1] in PHASES[status]:
+                phase = marks[0][1]
+            else:
+                ambiguous = True
         evidence_text = evidence.removeprefix(HANDOFF_MARK).strip()
         if status == "完成" and (result in EMPTY_CELLS or evidence_text in EMPTY_CELLS):
             report(index, f"{task_id} 完成时须记录实际内容和证据")
@@ -216,6 +230,7 @@ def read_tasks(path, acceptance_ids):
             "plan": plan,
             "status": status,
             "phase": phase or UNMARKED.get(status),
+            "ambiguous": ambiguous,
             "acceptance": references,
             "result": result,
             "evidence": evidence,
@@ -223,16 +238,46 @@ def read_tasks(path, acceptance_ids):
     if errors:
         by_line = sorted(errors, key=lambda error: error[0])
         raise ValueError("\n".join(f"{path}:{index + 1}: {message}" for index, message in by_line))
+    body, notes = task_body(path, lines, seen, headers[0], max(table_rows, default=headers[0] + 1))
+    return tasks, notes, body
+
+
+class BodyLine(NamedTuple):
+    number: int
+    text: str
+    owner: str
+    unassigned: bool
+
+
+def task_body(path, lines, seen, table_start, table_end):
     # A heading may also refer to a historical or external task. Never infer a row from it.
     # Migration preserves old heading anchors. Resolve short IDs only within this table.
-    heading_ids = seen | {"T" + key.split("-")[1] for key in seen if "-" in key}
+    aliases = {"T" + key.split("-")[1]: key for key in seen if "-" in key}
     notes = []
+    body = []
+    sections = []
     for number, line in enumerate(lines, 1):
-        match = re.match(r"^#{1,6}\s+(" + ids.TASK.pattern + r")(?=\s|[：:]|$)", line)
-        if match and match[1] not in heading_ids:
-            notes.append(f"{path}:{number}: 提示：标题中的 {match[1]} 未列入任务表，"
-                         "看板不会统计。若是本需求的任务，请更新原行或补入表内。")
-    return tasks, notes
+        if number - 1 == table_start:
+            sections.clear()
+        if not line or table_start <= number - 1 <= table_end:
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.+)", line)
+        if heading:
+            depth, title = len(heading[1]), heading[2]
+            while sections and sections[-1][0] >= depth:
+                sections.pop()
+            owner, pending = sections[-1][1:] if sections else (None, False)
+            match = re.match(r"(" + ids.TASK.pattern + r")(?=\s|[：:]|$)", title)
+            if match:
+                owner = match[1] if match[1] in seen else aliases.get(match[1])
+                if not owner:
+                    notes.append(f"{path}:{number}: 提示：标题中的 {match[1]} 未列入任务表，"
+                                 "看板不会统计。若是本需求的任务，请更新原行或补入表内。")
+            pending = pending or bool(re.search("待确认|未决|待决|待核对", title))
+            sections.append((depth, owner, pending))
+        owner, pending = sections[-1][1:] if sections else (None, False)
+        body.append(BodyLine(number, line, owner or "", pending and not owner and not heading))
+    return body, notes
 
 
 def review_coverage(criteria, verification, tasks):
@@ -353,6 +398,8 @@ def validate_archives(designs):
 def task_lines(task):
     criteria = "、".join(sorted(task["acceptance"])) or "—"
     lines = [f"{task['status']} {task['id']}  {task['plan']}（{criteria}）"]
+    if task.get("ambiguous"):
+        lines.append("  阶段标记不明确，请核对当前阶段。")
     evidence_label = {
         "待办": "待办交接（未标阻塞）",
         "阻塞": "阻塞原因或交接",

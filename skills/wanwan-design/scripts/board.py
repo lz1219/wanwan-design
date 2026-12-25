@@ -126,7 +126,7 @@ def phase_rows(designs, counts):
         rows.extend(["", f"### {phase} {counts[phase]}", ""])
         for key, task in sample[:PHASE_LIMIT]:
             item = task_item(key, designs[key], task, compact=True)
-            note = task["evidence"].removeprefix(f"【{phase}】").strip()
+            note = task["evidence"].replace(f"【{phase}】", "", 1).strip()
             if note not in EMPTY_CELLS:
                 item += " — " + preview(note)
             rows.append(item)
