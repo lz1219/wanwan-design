@@ -1,29 +1,14 @@
 ---
 name: wanwan-init
-description: 初始化新工程、接手已有项目、建立或修正项目开发规范和 AGENTS.md，或安装、检查、升级工作流。适用于 Java、Python、Node 及混合仓库。
+description: 从零搭工程、划分模块与 package、接手或整理老项目，维护开发规范、项目资料和 AI 入口，区分个人工具与团队流程，安装、检查或更新工作流。
 ---
 
-# wanwan-init 接入与工作流维护
+# wanwan-init 项目接入
 
-## 选择入口
+只讨论时给方案，获准落档或搭建再写入。安装、升级和回滚走[同步参考](references/workflow-update.md)，先预览，保留团队定制。
 
-分清交付目录和只读参考。只有说明或脚手架时保留已有选择，从第一个可运行场景开始。已有业务代码就沿真实链路接手。只读咨询直接答复。
+- **新工程** 用首条业务链和一个失败分支定包职责、依赖方向、框架与验证方式。画出多模块依赖，说明哪些调用禁止跨层。搭建时跑通最小链路和反例测试，从新终端复现启动与验证，关闭本次进程。
+- **老工程** 从团队入口追到受影响的原件、代码与测试。区分现行契约、草案和实际行为。证据够用即停，不补历史任务。清理前核对原件和可恢复版本。
+- **共享规范** 复用团队命令，个人路径、MCP 偏好与凭据留在本机。共用约定只写一处，缺少时用[规范模板](assets/development.md)。说明实测范围与缺口。
 
-## 创建项目
-
-先定目录职责、依赖方向、开发约定和验证命令。多模块用依赖图说明边界。沿用指定技术栈，新建 Spring 工程核对 [Java / Spring](references/java-spring.md)。不复制参考项目的凭据、私有配置或业务数据。
-
-把必要命令和约定放进 Agent 入口或链接原规范。搭最小可运行场景和能暴露入口损坏的测试。在新终端从指定目录验证构建、测试和启动，结束本次启动的进程。说明实测版本和未验范围。
-
-## 接入已有项目
-
-从当前任务追到实现、测试、契约和有效的原始需求。冲突先核对版本和生效范围。找到入口、约束和验证方式即可，不补历史任务。
-
-获准整理时，先区分已跟踪文件、本机资料和外部原件。确认有可恢复版本后再清理历史。就地更新过期结论，保留决定依据、未决事项与证据链接。
-
-- 深入探查见[接入参考](references/onboarding.md)，按栈选 [Java](references/java-spring.md)、[Python](references/python.md)、[Node](references/node.md) 或[其他技术栈](references/README.md)。
-- 模块约定有差异时参考[基础规范](references/base-standards.md)和[开发规范模板](assets/development.md)。明确要求书面报告时再用[报告模板](assets/onboarding-report.md)。
-
-## 写入项目和交付
-
-仅在管理工作流时读[同步参考](references/workflow-update.md)。用 `--install` 首次安装，`--doctor` 离线检查。升级先预览确定提交，保留项目入口与团队定制，在授权范围内应用并验证。
+只在相应问题出现时查[架构取舍](references/base-standards.md)、[技术栈](references/README.md)或[资料与工具归属](references/onboarding.md)。明确要求书面报告时用[报告模板](assets/onboarding-report.md)。

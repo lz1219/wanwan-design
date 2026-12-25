@@ -12,6 +12,11 @@ AUDIT = ROOT / "tools/skill_audit.py"
 
 
 class WorkflowAssetTests(unittest.TestCase):
+    def test_registered_design_overlay_headings_remain_addressable(self):
+        text = (SKILLS / "wanwan-design/SKILL.md").read_text(encoding="utf8")
+        for heading in ("设计与评审", "实施与完成标准"):
+            self.assertIn("## " + heading, text.splitlines())
+
     def test_maintainer_tools_stay_out_of_skill_packages(self):
         for name in ("skill_audit.py", "trigger_eval.py"):
             with self.subTest(name=name):

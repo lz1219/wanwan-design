@@ -1,4 +1,7 @@
 from pathlib import Path
+import json
+import shutil
+from concurrent.futures import ThreadPoolExecutor
 import os
 import subprocess
 import sys
@@ -25,6 +28,168 @@ class RequirementsTests(unittest.TestCase):
             encoding="utf-8",
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         )
+
+    def ok(self, *args):
+        result = self.run_board(self.project, *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_numbered_creation_serializes_and_never_recycles(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(lambda n: self.ok("--create", str(n)), range(4)))
+        folders = sorted(self.design_root.glob("REQ-*"))
+        self.assertEqual([x.name[:10] for x in folders], [f"REQ-{i:06d}" for i in range(4)])
+        shutil.rmtree(folders[-1])
+        self.ok("--create", "补充")
+        self.assertIn("T000004-1", self.ok("--open", "REQ-000004"))
+        self.assertIn("AC000004-1", self.ok("--search", "T000004-1"))
+        self.assertIn("未命中", self.ok("--search", "T000004-10"))
+        self.assertFalse((self.design_root / ".numbering.lock").exists())
+
+    def test_split_by_id_survives_directory_title_change(self):
+        self.ok("--create", "源")
+        self.ok("--create", "子", "--split-from", "REQ-000000")
+        (self.design_root / "REQ-000000-源").rename(self.design_root / "REQ-000000-新名")
+        self.ok("--write")
+        self.ok("--check")
+        self.assertIn("REQ-000001-子", self.ok("--impact", "REQ-000000"))
+        self.assertIn("REQ-000000 源", self.board.read_text("utf8"))
+        self.assertNotEqual(self.run_board(self.project, "--create", "子", "--split-from", "未知").returncode, 0)
+
+    def test_numbered_merge_restore_and_archive_do_not_allocate(self):
+        self.ok("--create", "甲")
+        self.ok("--create", "乙")
+        folder = self.design_root / "REQ-000000-甲"
+        tasks = folder / "tasks.md"
+        tasks.write_text(tasks.read_text("utf8").replace("待办 |", "完成 |").replace(
+            "| — | — |", "| 发布 | S-17 |"), encoding="utf8")
+        original = tasks.read_bytes()
+        self.ok("--merge-preview", "REQ-000000", "REQ-000001")
+        self.ok("--archive", "REQ-000000", "--merged-into", "REQ-000001")
+        self.assertIn('merged_into: "REQ-000001"', (folder / "design.md").read_text("utf8"))
+        self.ok("--restore", "REQ-000000")
+        self.ok("--archive", "REQ-000000")
+        self.assertEqual(tasks.read_bytes(), original)
+        self.ok("--create", "丙")
+        self.assertIn("T000002-1", self.ok("--open", "REQ-000002"))
+
+    def test_conflicting_branches_or_counter_fail_closed(self):
+        self.ok("--create", "甲")
+        clone = self.design_root / "REQ-000000-乙"
+        shutil.copytree(self.design_root / "REQ-000000-甲", clone)
+        self.assertIn("重复需求编号", self.run_board(self.project, "--write").stderr)
+        shutil.rmtree(clone)
+        counter = self.design_root / "sequence.json"
+        for value in (0, True, -1, "3"):
+            counter.write_text(json.dumps({"next_requirement": value}), encoding="utf8")
+            self.assertNotEqual(self.run_board(self.project, "--create", "乙").returncode, 0)
+        counter.write_text('{"next_requirement":1000000}', encoding="utf8")
+        self.ok("--create", "超过六位")
+        self.assertIn("T1000000-1", self.ok("--open", "REQ-1000000"))
+
+    def test_number_owner_and_missing_coverage(self):
+        self.ok("--create", "甲")
+        folder = self.design_root / "REQ-000000-甲"
+        task = folder / "tasks.md"
+        text = task.read_text("utf8")
+        for invalid in ("T1", "T000001-1", "T000000-0"):
+            task.write_text(text.replace("T000000-1", invalid), encoding="utf8")
+            self.assertNotEqual(self.run_board(self.project, "--write").returncode, 0)
+        task.write_text(text.replace("AC000000-1", "—"), encoding="utf8")
+        result = self.run_board(self.project, "--review", "REQ-000000")
+        self.assertIn("AC000000-1 缺少", result.stderr)
+        design = folder / "design.md"
+        text = design.read_text("utf8")
+        for invalid in ("AC000001-1", "AC-1", "AC00000-1"):
+            design.write_text(text.replace("AC000000-1", invalid), encoding="utf8")
+            self.assertNotEqual(self.run_board(self.project, "--write").returncode, 0)
+
+    def test_in_place_id_migration_is_idempotent_and_preserves_evidence(self):
+        name = "Req-20260201-签认"
+        self.ok("--new", name)
+        design = self.design_root / name / "design.md"
+        task = design.with_name("tasks.md")
+        extra = b"\r\n~~~md\r\n| AC-1 | sample |\r\n~~~\r\n"
+        design.write_bytes(b"\xef\xbb\xbf" + design.read_bytes() + extra)
+        task.write_bytes(task.read_bytes().replace(
+            "| — | — |".encode(), b"| T1 | S-17 AC-1 |") + b"\n## T1 History\n## T9 Missing\n")
+        old = design.read_bytes(), task.read_bytes()
+        self.assertIn("REQ-000000", self.ok("--migrate-ids"))
+        self.assertEqual(old, (design.read_bytes(), task.read_bytes()))
+        self.assertFalse((self.design_root / "sequence.json").exists())
+        self.ok("--migrate-ids", "--apply")
+        notes = self.run_board(self.project, "--write").stderr
+        self.assertNotIn("T1 未列入", notes)
+        self.assertIn("T9 未列入", notes)
+        self.assertIn(b"## T1 History", task.read_bytes())
+        self.assertTrue(design.read_bytes().startswith(b"\xef\xbb\xbf"))
+        self.assertTrue(design.read_bytes().endswith(extra))
+        self.assertIn(b"| T1 | S-17 AC-1 |", task.read_bytes())
+        self.assertIn("T000000-1", self.ok("--open", name))
+        self.assertIn("无需迁移", self.ok("--migrate-ids", "--apply"))
+        self.ok("--create", "新")
+        self.ok("--open", "REQ-000001")
+
+    def test_batch_migration_failure_rolls_back_records_without_recycling(self):
+        for name in ("甲", "乙"):
+            self.ok("--new", "Req-20260201-" + name)
+        before = {f: f.read_bytes() for f in self.design_root.glob("*/*.md")}
+        script = """
+import sys
+from pathlib import Path
+import lifecycle as req
+original = req.replace_file
+def fail(path, old, new):
+    if path.name == 'tasks.md' and path.parent.name.endswith('乙'):
+        raise OSError('simulated interruption')
+    original(path, old, new)
+req.replace_file = fail
+with req.ids.locked(Path(sys.argv[1])):
+    req.migrate(Path(sys.argv[1]), True)
+"""
+        result = subprocess.run([sys.executable, "-X", "utf8", "-B", "-c", script, str(self.design_root)],
+                                cwd=SCRIPT.parent, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"simulated interruption", result.stderr)
+        self.assertEqual(before, {f: f.read_bytes() for f in self.design_root.glob("*/*.md")})
+        self.ok("--migrate-ids", "--apply")
+        self.assertIn("T000002-1", self.ok("--open", "REQ-000002"))
+
+    def test_review_migrated_git_baseline_does_not_invent_business_changes(self):
+        self.ok("--new", "Req-20260201-订单")
+        for args in (("init",), ("add", "docs"), ("-c", "user.email=a@example.org", "-c", "user.name=test",
+                                                 "commit", "-m", "seed")):
+            subprocess.run(["git", *args], cwd=self.project, capture_output=True, check=True)
+        self.ok("--migrate-ids", "--apply")
+        self.assertIn("无变化", self.ok("--review", "REQ-000000", "--base", "HEAD"))
+        path = self.design_root / "Req-20260201-订单/design.md"
+        path.write_text(path.read_text("utf8").replace("填写核心场景", "用户付款"), encoding="utf8")
+        result = self.ok("--review", "REQ-000000", "--base", "HEAD")
+        self.assertIn("AC000000-1", result)
+        self.assertIn("用户付款", result)
+
+    def test_new_creates_pair_without_enabling_board(self):
+        name = "Req-20261224-预约退信"
+        result = self.run_board(self.project, "--new", name)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        folder = self.design_root / name
+        self.assertEqual({p.name for p in folder.iterdir()}, {"design.md", "tasks.md"})
+        self.assertIn('# 预约退信', (folder / "design.md").read_text("utf-8"))
+        self.assertIn("| T1 |", (folder / "tasks.md").read_text("utf-8"))
+        self.assertFalse(self.board.exists())
+        review = self.run_board(self.project, "--review", name)
+        self.assertEqual(review.returncode, 0, review.stderr)
+        self.assertFalse(review.stderr)
+
+    def test_new_preserves_existing_design_and_rejects_invalid_paths(self):
+        folder = self.design_root / "Req-20261224-旧版"
+        folder.mkdir(parents=True)
+        original = folder / "design.md"
+        original.write_bytes(b"approved")
+        for name in (folder.name, "Req-20261224-../other", "Req-20260230-日期", "Req-20261224-"):
+            self.assertNotEqual(self.run_board(self.project, "--new", name).returncode, 0)
+        self.assertEqual(original.read_bytes(), b"approved")
+        self.assertEqual(list(folder.iterdir()), [original])
 
     def test_write_rejects_missing_project_without_creating_it(self):
         missing = self.project / "missing"
@@ -170,6 +335,19 @@ class RequirementsTests(unittest.TestCase):
         rerun = self.run_board(self.project, "--search", "预约退信")
         self.assertIn("Req-example", rerun.stdout.splitlines()[1])
 
+    def test_search_exposes_scoped_defect_without_claiming_a_direct_match(self):
+        for i in range(10):
+            self.add_design(f"旧{i}", rows="| T1 | 补发 | 完成 | AC-1 | 已核对 | 旧签批 |")
+        self.add_design("营销", rows="| T1 | 补发 | 完成 | AC-1 | 初验 | V1 |\n"
+                        "| T2 | 更新授权 | 进行中 | — | — | 【缺陷】回放 |")
+        self.add_design("无关", rows="| T3 | 对账 | 进行中 | — | — | 【缺陷】回放 |")
+        result = self.ok("--search", "补发")
+        self.assertIn("营销", result.splitlines()[1])
+        self.assertIn("同需求未直接命中的缺陷", result)
+        self.assertIn("T2", result)
+        self.assertNotIn("无关", result)
+        self.assertNotIn("同需求未直接命中的缺陷", self.ok("--search", "T1"))
+
     def test_search_literal_text_ids_and_examples(self):
         folder = self.create_requirement("| AC-10 | 其他场景 | 其他结果 |\n"
                                          "## 决策\nAPI.V2 保留\n```\n虚构命中\n```\n")
@@ -206,6 +384,107 @@ class RequirementsTests(unittest.TestCase):
             (folder / "tasks.md").write_text(
                 "| 编号 | 计划任务 | 状态 | 验收项 | 实际完成内容 | 证据或交接 |\n"
                 "|---|---|---|---|---|---|\n" + rows, encoding="utf-8")
+
+    def test_merge_preview_reports_collisions_references_and_preserves_files(self):
+        self.add_design("old", rows="| T1 | 发件 | 完成 | AC-1 | 已送 | 签批 |")
+        self.add_design("new", rows="| T1 | 退订 | 进行中 | AC-1 | — | 【待业务验收】核实 |")
+        self.add_design("consumer", 'depends_on: ["old"]\n')
+        note = self.project / "docs/签批.md"
+        note.write_text("[旧单](design/old/tasks.md#t1)", encoding="utf8")
+        before = {p:p.read_bytes() for p in self.project.rglob("*.md")}
+        result = self.run_board(self.project, "--merge-preview", "old", "new")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for token in ("old/AC-1 ↔ new/AC-1", "old/T1 ↔ new/T1", "consumer", "签批.md:1", "待业务验收"):
+            self.assertIn(token, result.stdout)
+        self.assertEqual(before, {p:p.read_bytes() for p in self.project.rglob("*.md")})
+        for target in ("old", "missing"):
+            self.assertNotEqual(self.run_board(self.project, "--merge-preview", "old", target).returncode, 0)
+
+    def test_archive_is_reversible_and_history_is_searchable(self):
+        self.add_design("old", rows="| T1 | 退订 | 完成 | AC-1 | 已送 | 签批 |")
+        self.add_design("new", rows="| T1 | 实测 | 阻塞 | AC-1 | — | 缺凭据 |")
+        path = self.design_root / "old/design.md"
+        data = b"\xef\xbb\xbf" + path.read_text("utf8").encode().replace(b"\n", b"\r\n")
+        path.write_bytes(data)
+        self.assertIn("候选", self.run_board(self.project, "--archive-preview", "old").stdout)
+        self.assertEqual(path.read_bytes(), data)
+        r = self.run_board(self.project, "--archive", "old", "--merged-into", "new")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(self.board.exists())
+        self.assertEqual(self.run_board(self.project, "--write").returncode, 0)
+        text = self.board.read_text("utf8")
+        self.assertIn("已归档 1", text)
+        self.assertIn("缺凭据", text)
+        self.assertNotIn("已送", text)
+        self.assertEqual(self.run_board(self.project, "--check").returncode, 0)
+        for query in (("--search", "退订"), ("--next", "old"), ("--open", "old")):
+            result = self.run_board(self.project, *query)
+            self.assertIn("已归档", result.stdout)
+            self.assertIn("new", result.stdout)
+        self.assertEqual(self.run_board(self.project, "--restore", "old").returncode, 0)
+        self.assertEqual(path.read_bytes(), data)
+
+    def test_audit_and_archive_refuse_incomplete_records(self):
+        self.add_design("missing")
+        self.add_design("empty", rows="")
+        self.add_design("handoff", rows="| T1 | a | 完成 | AC-1 | x | 【交接】待签字 |")
+        self.add_design("todo", rows="| T1 | a | 待办 | AC-1 | — | 【后置】排期 |")
+        self.add_design("cancel", rows="| T1 | a | 取消 | AC-1 | — | — |")
+        self.add_design("done", rows="| T1 | a | 完成 | AC-1 | ok | v1 |")
+        report = self.run_board(self.project, "--audit")
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertIn("候选", report.stdout)
+        self.assertIn("交接", report.stdout)
+        for key in ("missing", "empty", "handoff", "todo", "cancel"):
+            path = self.design_root / key / "design.md"
+            before = path.read_bytes()
+            result = self.run_board(self.project, "--archive", key)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(path.read_bytes(), before)
+        self.assertFalse(self.board.exists())
+
+    def test_invalid_archive_marker_cannot_hide_pending_work(self):
+        self.add_design("blocked", "archived: true\n", "| T1 | a | 阻塞 | AC-1 | — | 依赖 |")
+        self.assertIn("阻塞", self.run_board(self.project, "--write").stderr)
+        self.assertFalse(self.board.exists())
+        self.assertEqual(self.run_board(self.project, "--restore", "blocked").returncode, 0)
+        self.assertIn("依赖", self.run_board(self.project, "--next").stdout)
+
+    def test_merge_target_must_stay_live_and_must_not_depend_on_source(self):
+        row = "| T1 | a | 完成 | AC-1 | ok | v1 |"
+        self.add_design("old", rows=row)
+        self.add_design("new", rows=row)
+        self.add_design("child", 'depends_on: ["old"]\n', row)
+        for target in ("old", "child", "missing"):
+            self.assertNotEqual(self.run_board(self.project, "--archive", "old", "--merged-into", target).returncode, 0)
+        self.assertEqual(self.run_board(self.project, "--archive", "old", "--merged-into", "new").returncode, 0)
+        self.assertNotEqual(self.run_board(self.project, "--archive", "new").returncode, 0)
+        self.assertIn("已归档", self.run_board(self.project, "--audit").stdout)
+
+    def test_archive_board_preserves_handoff_and_rechecks_old_evidence(self):
+        self.add_design("pending", rows="| T1 | a | 完成 | AC-1 | ok | 【交接】待正式验收 |")
+        self.add_design("old", rows="| T1 | old | 完成 | AC-1 | 旧交付 | v1 |")
+        self.board.write_bytes(b"# Team\n<!-- wanwan:board -->\n<!-- /wanwan:board -->\nTail\n")
+        self.assertEqual(self.run_board(self.project, "--archive", "old").returncode, 0)
+        self.assertEqual(self.run_board(self.project, "--write").returncode, 0)
+        before = self.board.read_bytes()
+        self.assertTrue(before.startswith(b"# Team\n"))
+        self.assertTrue(before.endswith(b"Tail\n"))
+        self.assertIn("待正式验收", before.decode())
+        self.assertIn("待正式验收", self.run_board(self.project, "--next").stdout)
+        archived = self.design_root / "old/tasks.md"
+        archived.write_bytes(archived.read_bytes().replace(b"v1", b""))
+        self.assertEqual(self.run_board(self.project, "--write").returncode, 1)
+        self.assertEqual(before, self.board.read_bytes())
+
+    def test_all_archived_is_not_empty_or_unplanned(self):
+        self.add_design("closed", rows="| T1 | a | 完成 | AC-1 | ok | v1 |")
+        self.assertEqual(self.run_board(self.project, "--archive", "closed").returncode, 0)
+        text = self.run_board(self.project).stdout
+        self.assertIn("暂无未归档需求", text)
+        self.assertNotIn("待建任务", text)
+        self.assertEqual(self.run_board(self.project, "--next").returncode, 0)
+        self.assertEqual(self.run_board(self.project, "--archive", "closed").returncode, 1)
 
     def test_global_next_starts_with_project_guidance_not_a_random_sample(self):
         self.add_design("export", rows="\n".join(

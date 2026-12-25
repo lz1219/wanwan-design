@@ -13,7 +13,8 @@ from unittest.mock import patch
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/wanwan-init/scripts/wanwan.py"
 spec = importlib.util.spec_from_file_location("wanwan", SCRIPT)
 updater = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(updater)
+with patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+    spec.loader.exec_module(updater)
 
 
 class WorkflowUpdateTests(unittest.TestCase):
