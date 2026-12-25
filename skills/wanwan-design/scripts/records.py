@@ -223,10 +223,12 @@ def read_tasks(path, acceptance_ids):
         by_line = sorted(errors, key=lambda error: error[0])
         raise ValueError("\n".join(f"{path}:{index + 1}: {message}" for index, message in by_line))
     # A heading may also refer to a historical or external task. Never infer a row from it.
+    # Migration preserves old heading anchors. Resolve short IDs only within this table.
+    heading_ids = seen | {"T" + key.split("-")[1] for key in seen if "-" in key}
     notes = []
     for number, line in enumerate(lines, 1):
         match = re.match(r"^#{1,6}\s+(" + ids.TASK.pattern + r")(?=\s|[：:]|$)", line)
-        if match and match[1] not in seen:
+        if match and match[1] not in heading_ids:
             notes.append(f"{path}:{number}: 提示：标题中的 {match[1]} 未列入任务表，"
                          "看板不会统计。若是本需求的任务，请更新原行或补入表内。")
     return tasks, notes

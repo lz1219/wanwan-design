@@ -112,12 +112,16 @@ class RequirementsTests(unittest.TestCase):
         extra = b"\r\n~~~md\r\n| AC-1 | sample |\r\n~~~\r\n"
         design.write_bytes(b"\xef\xbb\xbf" + design.read_bytes() + extra)
         task.write_bytes(task.read_bytes().replace(
-            "| — | — |".encode(), b"| T1 | S-17 AC-1 |"))
+            "| — | — |".encode(), b"| T1 | S-17 AC-1 |") + b"\n## T1 History\n## T9 Missing\n")
         old = design.read_bytes(), task.read_bytes()
         self.assertIn("REQ-000000", self.ok("--migrate-ids"))
         self.assertEqual(old, (design.read_bytes(), task.read_bytes()))
         self.assertFalse((self.design_root / "sequence.json").exists())
         self.ok("--migrate-ids", "--apply")
+        notes = self.run_board(self.project, "--write").stderr
+        self.assertNotIn("T1 未列入", notes)
+        self.assertIn("T9 未列入", notes)
+        self.assertIn(b"## T1 History", task.read_bytes())
         self.assertTrue(design.read_bytes().startswith(b"\xef\xbb\xbf"))
         self.assertTrue(design.read_bytes().endswith(extra))
         self.assertIn(b"| T1 | S-17 AC-1 |", task.read_bytes())
