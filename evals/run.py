@@ -14,6 +14,7 @@ import time
 
 from cases import CASES, PROMPT_DRIFT_RESUME, case_files
 from grade import grade
+from workspace_files import trial_ignore
 
 
 def save(path, value):
@@ -28,11 +29,15 @@ def fingerprint(files):
 
 
 def project_files(workspace):
-    for path in workspace.rglob("*"):
-        relative = path.relative_to(workspace)
-        if any(part in (".git", "__pycache__", "target", "build", ".gradle") for part in relative.parts):
-            continue
-        if path.is_file():
+    ignore = trial_ignore(".git", "__pycache__", "target", "build", ".gradle")
+    for directory, dirs, files in os.walk(workspace):
+        skipped = ignore(directory, dirs + files)
+        dirs[:] = [name for name in dirs if name not in skipped]
+        for name in files:
+            path = Path(directory) / name
+            if name in skipped or not path.is_file():
+                continue
+            relative = path.relative_to(workspace)
             if not path.resolve().is_relative_to(workspace.resolve()):
                 raise ValueError(f"File points outside the trial workspace: {relative}")
             yield relative

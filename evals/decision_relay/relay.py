@@ -26,6 +26,7 @@ if str(EVALS) not in sys.path:
     sys.path.insert(0, str(EVALS))
 
 from run import fingerprint, run_stage, save, snapshot  # noqa: E402
+from workspace_files import trial_ignore  # noqa: E402
 
 
 AGENTS = """# 示例计费项目
@@ -275,7 +276,7 @@ def command(argv, cwd):
 
 
 def copy_project(source, target):
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+    shutil.copytree(source, target, ignore=trial_ignore(".git", "__pycache__"))
 
 
 def cli(copy, *args):

@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 
 from cold_handoff import check_handoff
 from cases import case_files
+from workspace_files import trial_ignore
 
 
 HTTP_TEST = '''package example;
@@ -199,7 +200,7 @@ def check_java(workspace, mixed):
         raise EnvironmentUnavailable("Set EVAL_GRADLE/EVAL_MAVEN or install the native build tool")
     with tempfile.TemporaryDirectory(prefix="workflow-grade-") as directory:
         root = Path(directory) / "project"
-        shutil.copytree(workspace, root, ignore=shutil.ignore_patterns(".git", ".agents", ".claude", "build", "target", ".gradle", "__pycache__"))
+        shutil.copytree(workspace, root, ignore=trial_ignore(".git", ".agents", ".claude", "build", "target", ".gradle", "__pycache__"))
         module = root / "backend" if mixed else root
         test = module / "src/test/java/example/WorkflowAcceptanceTest.java"
         test.parent.mkdir(parents=True, exist_ok=True)

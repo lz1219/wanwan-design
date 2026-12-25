@@ -25,7 +25,7 @@
 
 ## 团队已有自己的组织方式
 
-保留原规范、工单和交付目录。项目入口链接到对应原件。个人工具按需发现，团队共享验证要求。接入无需迁移整套文档，也不自动启用[需求看板](skills/wanwan-design/references/requirement-lifecycle.md#看板与检查)。
+保留原规范、工单和交付目录。项目入口链接到对应原件。团队共享验证要求，个人工具和测试账号按需配置在[本机环境](skills/wanwan-init/references/onboarding.md#本机环境)。接入无需迁移整套文档，也不自动启用[需求看板](skills/wanwan-design/references/requirement-lifecycle.md#看板与检查)。
 
 安装清单和扩展在 `.wanwan/`。[更新](skills/wanwan-init/references/workflow-update.md#每次更新)只同步登记的 Skill，项目入口由团队合并差异。旧版先[预览迁移](skills/wanwan-init/references/workflow-update.md#旧名称迁移)。
 

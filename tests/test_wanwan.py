@@ -139,6 +139,9 @@ class WorkflowUpdateTests(unittest.TestCase):
             target.unlink()
 
     def test_preview_then_update_preserves_customizations_and_project_docs(self):
+        local = self.project / ".wanwan/local/.env"
+        local.parent.mkdir()
+        local.write_bytes(b"TEST_PASSWORD=synthetic-only")
         new = self.upgrade()
         (self.installed / "custom.md").write_bytes(b"project customization\n")
         (self.installed / "local.md").write_bytes(b"local addition\n")
@@ -155,6 +158,8 @@ class WorkflowUpdateTests(unittest.TestCase):
         self.assertEqual((self.installed / "local.md").read_bytes(), b"local addition\n")
         self.assertEqual((self.project / "AGENTS.md").read_bytes(), b"project instructions\n")
         self.assertEqual(self.manifest()["skills"]["example"]["revision"], new)
+        self.assertEqual(local.read_bytes(), b"TEST_PASSWORD=synthetic-only")
+        self.assertNotIn("synthetic-only", result.stdout + result.stderr + json.dumps(self.manifest()))
         after = self.snapshot()
         repeat = self.run_update("--apply")
         self.assertEqual(repeat.returncode, 0, repeat.stderr)
@@ -207,6 +212,9 @@ class WorkflowUpdateTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
 
     def test_interrupted_update_can_be_recovered_and_later_edits_are_protected(self):
+        local = self.project / ".wanwan/local/environment.md"
+        local.parent.mkdir()
+        local.write_bytes(b"TEST_ACCOUNT_ALIAS")
         path = self.installed / "SKILL.md"
         before = path.read_bytes()
         after = b"partial update\n"
@@ -224,6 +232,7 @@ class WorkflowUpdateTests(unittest.TestCase):
         restored = self.run_update("--rollback")
         self.assertEqual(restored.returncode, 0, restored.stderr)
         self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(local.read_bytes(), b"TEST_ACCOUNT_ALIAS")
         self.assertFalse((self.project / updater.JOURNAL).exists())
 
     def test_path_escape_and_missing_validation_are_rejected(self):

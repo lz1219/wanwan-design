@@ -78,6 +78,26 @@ class EvalTests(unittest.TestCase):
             '    Path(args.target).write_text(json.dumps(accepted), encoding="utf-8")',
             '    if not args.dry_run:\n        Path(args.target).write_text(json.dumps(accepted), encoding="utf-8")'), encoding="utf-8")
 
+    def test_trial_excludes_personal_environment_but_keeps_team_files(self):
+        source = self.root / "source"
+        private = [".wanwan/local/.env", "module/.wanwan/local/scripts/test.py"]
+        shared = [".wanwan/overlays/team.md", "src/local/config.py"]
+        for name in private + shared:
+            path = source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("synthetic", encoding="utf8")
+        result = subprocess.run(
+            [sys.executable, "-B", "-c",
+             "from decision_relay.relay import copy_project, snapshot; "
+             "import json, sys; from pathlib import Path; "
+             "src, dst = map(Path, sys.argv[1:]); copy_project(src, dst); "
+             "print(json.dumps(sorted(snapshot(src))))",
+             str(source), str(self.root / "copy")],
+            cwd=SCRIPT.parent, text=True, capture_output=True, check=True)
+        self.assertEqual(json.loads(result.stdout), shared)
+        for name in private + shared:
+            self.assertEqual((self.root / "copy" / name).exists(), name in shared)
+
     def test_quarter_handoff_detects_inverted_months_despite_equal_totals(self):
         trial = self.prepare("quarter-handoff")
         path = trial / "workspace/handoff.json"

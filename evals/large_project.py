@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 
+from workspace_files import trial_ignore
+
 
 SKILL = Path(__file__).resolve().parents[1] / "skills/wanwan-design"
 TEAM = """# 门店消息服务
@@ -135,7 +137,7 @@ def prepare(root):
     build(seed)
     for name in ("a1", "a2", "b1", "b2"):
         d = root / name
-        shutil.copytree(seed, d)
+        shutil.copytree(seed, d, ignore=trial_ignore())
         if name.startswith("b"):
             shutil.copytree(SKILL, d / ".agents/skills/wanwan-design", ignore=shutil.ignore_patterns("__pycache__"))
             with (d / "AGENTS.md").open("a", encoding="utf8") as f:
