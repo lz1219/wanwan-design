@@ -10,7 +10,7 @@
 | Skill 的行为、入口判断 | `skills/<name>/SKILL.md`。按实际问题只读需要的 references。 |
 | 探查、规范、图示等参考 | `skills/<name>/references/` |
 | 设计、任务、开发规范模板 | `skills/wanwan-design/assets/{design.md,tasks.md}`、`skills/wanwan-init/assets/development.md` |
-| 脚本 | `skills/wanwan-init/scripts/{maven_preflight.py,wanwan.py}`、`skills/wanwan-design/scripts/{requirements.py,numbering.py,ci_gate.py}` |
+| 脚本 | `skills/wanwan-init/scripts/{maven_preflight.py,wanwan.py,wanwan_checks.py,wanwan_manifest.py}`、`skills/wanwan-design/scripts/{requirements.py,numbering.py,records.py,board.py,search.py,lifecycle.py,ci_gate.py}` |
 | 维护者工具 | `tools/skill_audit.py` 检查入口和引用，`tools/trigger_eval.py` 评测路由。两者均不随 Skill 安装 |
 | 评测场景与评分器 | `evals/{cases.py,grade.py,run.py,cold_handoff.py,large_project.py}`、`evals/decision_relay/`、`evals/trigger_cases.jsonl`、`evals/baselines/`，历史结论与边界在 [evals/VALIDATION.md](evals/VALIDATION.md) |
 | 接手 11 月的评测工作 | 从 [DeepSeek 接手入口](evals/README.md#deepseek-接手入口) 核对代码版本、已有试验和待验证问题 |

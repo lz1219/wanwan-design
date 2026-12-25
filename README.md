@@ -6,7 +6,7 @@
 
 把[项目指引](wanwan-design/AGENTS.md)合并进项目根目录的 `AGENTS.md`，保留团队约定。新会话可以直接问“退货取消后能重新预约，如何避免两名快递员上门？”[取件评审示例](wanwan-design/example.md)展示了取消途中已揽件和回包丢失时该讨论的决定。
 
-需要助手实际接入工程或持续维护需求时，[按项目安装](skills/wanwan-init/references/workflow-update.md#首次安装与检查)对应的 Skill。两个入口可以分别使用。
+需要助手实际接入工程或持续维护需求时，[按项目安装](skills/wanwan-init/references/workflow-update.md#首次安装与检查)对应的 Skill。两个入口可以分别使用。脚本依赖同目录的 Python 模块，安装或更新时保留完整 Skill 目录，命令入口仍为 `wanwan.py` 和 `requirements.py`。
 
 | 交给助手的工作 | 预期交付 |
 |---|---|

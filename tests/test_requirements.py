@@ -133,7 +133,7 @@ class RequirementsTests(unittest.TestCase):
         script = """
 import sys
 from pathlib import Path
-import requirements as req
+import lifecycle as req
 original = req.replace_file
 def fail(path, old, new):
     if path.name == 'tasks.md' and path.parent.name.endswith('乙'):
