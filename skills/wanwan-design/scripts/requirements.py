@@ -358,7 +358,7 @@ def task_summary(name, tasks):
     return task_link, "；".join(results) or "—"
 
 
-def search_candidate(path, match):
+def search_candidate(path, match, *, exact_id):
     """Return one bounded location per requirement, joining ACs only within it."""
     lines = path.read_text(encoding="utf-8-sig").splitlines()
     design = read_design(path, lines=lines)
@@ -420,8 +420,14 @@ def search_candidate(path, match):
     result.extend(pending[:2])
     if len(pending) > 2:
         result.append(f"另有 {len(pending) - 2} 项未完匹配，见 --open {name}")
-    # Sort live matches first. A matching AC is stronger than free text.
-    rank = (bool(design.get("archived")), not pending, not criteria, not source)
+    # A historical hit may share its design with a current defect. Keep direct hits first.
+    defect = None
+    if not exact_id and not pending and not design.get("archived"):
+        defect = next((t for t in design["tasks"] or [] if t["phase"] == "缺陷"), None)
+        if defect:
+            result.append(f"同需求未直接命中的缺陷（需核对范围） tasks.md:{defect['line']} "
+                          f"{defect['id']} {preview(defect['plan'])}")
+    rank = (bool(design.get("archived")), not pending, not defect, not criteria, not source)
     return rank, name, "\n  ".join(result)
 
 
@@ -429,13 +435,14 @@ def search_designs(root, query):
     if not root.is_dir():
         raise ValueError(f"未找到需求根目录：{root}")
     keyword = re.escape(query)
-    if any(p.fullmatch(query.upper()) for p in (ids.REQ, ids.AC, ids.TASK)):
+    exact_id = any(p.fullmatch(query.upper()) for p in (ids.REQ, ids.AC, ids.TASK))
+    if exact_id:
         keyword = rf"(?<![A-Za-z0-9]){keyword}(?![A-Za-z0-9])"
     match = re.compile(keyword, re.IGNORECASE).search
     hits, errors = [], []
     for path in sorted(root.glob("*/design.md")):
         try:
-            candidate = search_candidate(path, match)
+            candidate = search_candidate(path, match, exact_id=exact_id)
         except (OSError, ValueError) as error:
             errors.append(f"{path.parent.name}：{error}")
             continue

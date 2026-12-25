@@ -331,6 +331,19 @@ with req.ids.locked(Path(sys.argv[1])):
         rerun = self.run_board(self.project, "--search", "预约退信")
         self.assertIn("Req-example", rerun.stdout.splitlines()[1])
 
+    def test_search_exposes_scoped_defect_without_claiming_a_direct_match(self):
+        for i in range(10):
+            self.add_design(f"旧{i}", rows="| T1 | 补发 | 完成 | AC-1 | 已核对 | 旧签批 |")
+        self.add_design("营销", rows="| T1 | 补发 | 完成 | AC-1 | 初验 | V1 |\n"
+                        "| T2 | 更新授权 | 进行中 | — | — | 【缺陷】回放 |")
+        self.add_design("无关", rows="| T3 | 对账 | 进行中 | — | — | 【缺陷】回放 |")
+        result = self.ok("--search", "补发")
+        self.assertIn("营销", result.splitlines()[1])
+        self.assertIn("同需求未直接命中的缺陷", result)
+        self.assertIn("T2", result)
+        self.assertNotIn("无关", result)
+        self.assertNotIn("同需求未直接命中的缺陷", self.ok("--search", "T1"))
+
     def test_search_literal_text_ids_and_examples(self):
         folder = self.create_requirement("| AC-10 | 其他场景 | 其他结果 |\n"
                                          "## 决策\nAPI.V2 保留\n```\n虚构命中\n```\n")
