@@ -11,6 +11,7 @@ from records import (
     PHASE_NAMES,
     TASK_STATES,
     UNMARKED,
+    WAITING,
     table_cells,
     visible_lines,
 )
@@ -112,6 +113,11 @@ def preview(text, limit=54):
     return table_text(text if len(text) <= limit else text[:limit] + "…")
 
 
+def progress_summary(counts):
+    return (f"已标开发 {counts['开发中']} · 缺陷 {counts['缺陷']} · "
+            f"等待验证或发布 {sum(counts[p] for p in WAITING)} · 未分类 {counts['未分类']}")
+
+
 def phase_rows(designs, counts):
     rows = ["", "## 下一步", "", f"每组最多 {PHASE_LIMIT} 项。用 `--phase 阶段名` 查完整交接。"]
     for _, phase, sample in phase_samples(designs):
@@ -186,6 +192,8 @@ def render_board(designs, has_overview):
         return "\n".join(rows + ["暂无需求。"]) + "\n"
     stats = " · ".join(f"{state} {counts[state]}" for state in TASK_STATES)
     rows.append(f"**{len(designs)} 个需求 · {sum(counts.values())} 条任务**　{stats}")
+    if counts["进行中"]:
+        rows.extend(["", progress_summary(phases) + "。用 `--triage` 逐项核对进行中任务。"])
     missing = sum(meta["tasks"] is None for meta in designs.values())
     if missing:
         rows.extend(["", f"其中 {missing} 个需求待建任务。"])

@@ -17,6 +17,8 @@
 
 ## 需求编号和收尾
 
+接手时用 `requirements.py --next` 分开查看候选、待验待发布、阻塞和未分类。盘点积压用 `--triage` 清点全部进行中项和共验或合并引用，追加完整任务编号分批核对验收原文。两者都只读，具体判断见[任务收尾](skills/wanwan-design/references/requirement-lifecycle.md#任务收尾)。
+
 采用模板时运行 `python .agents/skills/wanwan-design/scripts/requirements.py --create "用户登录"`。首项为 `docs/design/REQ-000000-用户登录/`，内含设计和任务。将同级的 `sequence.json` 一起提交。拆分独立交付项时加 `--split-from REQ-000000`。已安装的旧项目可以继续使用原格式，需要统一编号时先[预览原地迁移](skills/wanwan-design/references/requirement-lifecycle.md#编号拆分与迁移)。
 
 整理前用 `requirements.py --audit` 找到候选，合并前用 `--merge-preview 来源 目标` 核对重号和引用。先确认现行规则、验收与交接，再[原地归档或恢复](skills/wanwan-design/references/requirement-lifecycle.md#合并和归档)。归档记录保留原路径，退出看板统计，仍可检索。归档命令只写设计头部，手工合并和看板刷新各自核对。

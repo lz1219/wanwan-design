@@ -15,8 +15,9 @@ TASK_STATES = ("待办", "进行中", "阻塞", "完成", "取消")
 EMPTY_CELLS = {"", "—", "-"}
 ACCEPTANCE_SECTION = re.compile(r"^##\s+(?:\d+\.\s*)?需求与验收\s*$")
 VERIFICATION_PLACEHOLDERS = EMPTY_CELLS | {"测试、命令或手工步骤", "实现后填写"}
+WAITING = ("待验证", "待业务验收", "待发布")
 PHASES = {
-    "进行中": ("缺陷", "开发中", "待验证", "待业务验收", "待发布"),
+    "进行中": ("缺陷", "开发中", *WAITING),
     "待办": ("近期", "后置"),
 }
 PHASE_NAMES = tuple(name for group in PHASES.values() for name in group)

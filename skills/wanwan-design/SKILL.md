@@ -15,6 +15,8 @@ description: 设计或评审业务变更，澄清会改变结果的需求，检�
 
 ## 实施与完成标准
 
-先复现反例，再测相邻行为。更新原任务，保留编号、签批和证据范围。未验部分写明下一步。本项仍需现场核验时保持进行中。归档前核对签认与发布。
+先复现反例，再测相邻行为。更新原任务，保留编号、签批和证据范围。只剩验证时在证据栏标 `【待验证】` 或 `【待业务验收】` 并写明缺口。归档前核对签认与发布。
+
+盘点积压时用 `requirements.py --triage` 查全量，按[任务收尾](references/requirement-lifecycle.md#任务收尾)将同一调用链的少量任务交给 `--triage 任务编号 ...`，先列代码位置再归类。判为“只差验证”前，逐个动作查入口和调用条件。判为“待实现”前，反查代码、配置、生成物。两类判断都给出可复查的位置，查不到写待确认。共享实测的任务分别验收，独立条件全部承接后才合并。
 
 采用模板时用 `requirements.py --create "名称"` 同建[设计](assets/design.md)和[任务](assets/tasks.md)。需要深入判断时再查[设计与图示](references/design-sections.md)、[分批交付](references/implementation.md)或[任务、合并与归档](references/requirement-lifecycle.md)。

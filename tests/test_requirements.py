@@ -546,6 +546,54 @@ with req.ids.locked(Path(sys.argv[1])):
             self.assertNotIn("T23", result.stderr)
         self.assertEqual(before, path.read_bytes())
 
+    def test_waiting_is_open_but_does_not_displace_development(self):
+        self.add_design("a", rows="\n".join(
+            f"| T{i} | 核对{i} | 进行中 | AC-1 | 已实现 | 【待验证】复测 |" for i in range(1, 7)))
+        self.add_design("b", rows="| T1 | 改接口 | 待办 | AC-1 | — | 【近期】本周 |")
+        output = self.ok("--next")
+        self.assertIn("改接口", output.split("等待验证或发布")[0])
+        self.assertIn("等待验证或发布任务（共 6 项", output)
+        self.assertIn("暂无候选", self.ok("--next", "a"))
+        self.assertIn("核对6", self.ok("--open", "a"))
+        self.assertIn("已标开发 0", self.ok())
+
+    def test_triage_keeps_old_rows_unclassified_and_groups_explicit_references(self):
+        self.ok("--create", "联合")
+        path = self.design_root / "REQ-000000-联合/tasks.md"
+        path.write_text(path.read_text("utf8").replace("待办 |", "进行中 |").replace(
+            "| — | — |", "| 模拟通过 | 现场待验 |\n"
+            "| T000000-2 | 断线 | 进行中 | AC000000-1 | 已实现 | 【待验证】共验 T000000-1，另查重连 |\n"
+            "| T000000-3 | 旧项 | 取消 | AC000000-1 | — | 并入 T000000-2 |\n"
+            "| T000000-4 | 另一项 | 进行中 | — | — | 共验 T000000-9 |"), "utf8")
+        original = path.read_bytes()
+        output = self.ok("--triage")
+        for token in ("未分类 2", "待验证 1", "模拟通过", "共验 T000000-1", "并入 T000000-2",
+                      "找不到 T000000-9", "AC000000-1", "另查重连"):
+            self.assertIn(token, output)
+        self.assertEqual(original, path.read_bytes())
+        self.assertFalse(self.board.exists())
+        focused = self.ok("--triage", "T000000-1", "T000000-2")
+        self.assertEqual(focused.count("填写核心场景"), 2)  # one per phase
+        self.assertIn("并入 T000000-2 ←", focused)
+        self.assertNotIn("另一项", focused)
+        self.assertNotEqual(self.run_board(self.project, "--triage", "T000000-3").returncode, 0)
+
+    def test_triage_scopes_short_ids_and_keeps_unmarked_out_of_candidates(self):
+        for name in ("a", "b"):
+            self.add_design(name, rows=(
+                "| T1 | 旧工作 | 进行中 | AC-1 | 已有代码 | 共验 T2 |\n"
+                "| T2 | 另一项 | 进行中 | AC-1 | — | 待发布 |"))
+        self.add_design("c", rows="| T1 | 已排期 | 待办 | AC-1 | — | 【近期】周五 |")
+        output = self.ok("--triage")
+        self.assertIn("未分类 4", output)
+        self.assertNotEqual(self.run_board(self.project, "--triage", "T1").returncode, 0)
+        self.assertNotIn("共验 T2 ←", output)
+        next_work = self.ok("--next")
+        candidates, unmarked = next_work.split("未分类任务")
+        self.assertIn("已排期", candidates)
+        self.assertNotIn("旧工作", candidates)
+        self.assertIn("旧工作", unmarked)
+
     def test_phases_surface_late_defect_and_keep_waiting_work_separate(self):
         rows = [f"| T{i} | 账号{i} | 进行中 | AC-1 | 已实现 | 【待业务验收】双账号 |"
                 for i in range(1, 7)]

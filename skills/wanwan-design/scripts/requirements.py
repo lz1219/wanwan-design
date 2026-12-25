@@ -7,7 +7,7 @@ from pathlib import Path
 import numbering as ids
 from records import PHASE_NAMES, UNMARKED, load_designs, read_design, review_changes
 from board import board_document, render_board
-from search import impact, next_tasks, open_tasks, phase_view, search_designs
+from search import impact, next_tasks, open_tasks, phase_view, search_designs, triage
 from lifecycle import (
     audit,
     create,
@@ -37,6 +37,7 @@ def main():
     mode.add_argument("--write", action="store_true", help="更新 docs/design/README.md")
     mode.add_argument("--check", action="store_true", help="检查需求关系、任务记录和看板时效")
     mode.add_argument("--open", dest="unfinished", metavar="需求目录名", help="只读查看未完任务、行号与交接")
+    mode.add_argument("--triage", nargs="*", metavar="任务编号", help="盘点进行中任务，指定完整编号时附验收原文")
     mode.add_argument("--phase", choices=(*PHASE_NAMES, *UNMARKED.values()),
                       help="按交接标记查看项目任务、原始行号与下一步")
     mode.add_argument("--search", metavar="关键词", help="只读检索主设计、验收和任务，返回原行号")
@@ -126,6 +127,10 @@ def main():
                 if not args.next or args.next == key:
                     for note in metadata["task_notes"]:
                         print(note, file=sys.stderr)
+        if args.triage is not None:
+            sys.stdout.reconfigure(encoding="utf-8")
+            print(triage(designs, set(args.triage)))
+            return 0
         if args.phase is not None:
             sys.stdout.reconfigure(encoding="utf-8")
             print(phase_view(designs, args.phase))

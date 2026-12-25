@@ -13,6 +13,7 @@ from records import (
     HANDOFF_MARK,
     PHASES,
     TASK_HEADER,
+    WAITING,
     archive_label,
     read_design,
     table_cells,
@@ -32,6 +33,7 @@ from board import (
     live_designs,
     phase_samples,
     preview,
+    progress_summary,
     sample_tasks,
 )
 
@@ -213,12 +215,71 @@ def phase_view(designs, phase):
     return "\n".join([f"{phase} {len(lines)} 项", *lines])
 
 
-def next_candidates(scope):
+def triage(designs, selected):
+    """List all active rows and explicit numbered handoffs without inferring status."""
+    tasks = [(key, t) for key, d in live_designs(designs).items() for t in d["tasks"] or []]
+    active = [(key, t) for key, t in tasks if t["status"] == "进行中"]
+    if selected:
+        missing = selected - {t["id"] for _, t in active if "-" in t["id"]}
+        if missing:
+            raise ValueError("请使用现行进行中任务的完整编号，未找到 " + "、".join(sorted(missing)))
+        active = [(key, t) for key, t in active if t["id"] in selected]
+    phases = Counter(t["phase"] for _, t in active)
+    lines = [f"进行中 {len(active)} · {progress_summary(phases)}",
+             "未分类需核对代码和验收条件。共用证据不代表可以合并或完成。"]
+    if not selected:
+        lines.append("分批用 --triage 任务编号 ... 查看验收原文，再查调用处和测试。")
+    for phase in (*PHASES["进行中"], "未分类"):
+        if not phases[phase]:
+            continue
+        lines.append(f"\n{phase} {phases[phase]}")
+        shown = set()
+        for key, task in active:
+            if task["phase"] == phase:
+                lines.append(f"docs/design/{key}/tasks.md:{task['line']}  {task_lines(task)}")
+                if not selected:
+                    continue
+                for ac in sorted(task["acceptance"]):
+                    if (key, ac) not in shown:
+                        shown.add((key, ac))
+                        lines.append(f"  {ac}  " + " / ".join(designs[key]["criteria"][ac]))
+
+    # Short legacy IDs are local to a table and cannot identify a project-wide owner.
+    index = {t["id"]: (key, t) for key, t in tasks if "-" in t["id"]}
     groups = defaultdict(list)
-    for status, _, sample in phase_samples(scope):
-        groups[status].append(sample)
-    return [item for status in PHASES for turn in zip_longest(*groups[status])
-            for item in turn if item is not None][:ACTIVE_LIMIT]
+    for key, task in tasks:
+        for action, target in re.findall(rf"(共验|并入)\s*(T{ids.SERIAL}-[1-9][0-9]*)(?![0-9-])",
+                                         task["evidence"]):
+            if not selected or task["id"] in selected or target in selected:
+                groups[action, target].append(f"{key}/{task['id']}")
+    for (action, target), sources in groups.items():
+        if target not in index:
+            detail = f"现行表找不到 {target}，核对原件和归档"
+        else:
+            key, owner = index[target]
+            detail = f"docs/design/{key}/tasks.md:{owner['line']}  {owner['status']}"
+            if owner["status"] == "取消" or f"{key}/{target}" in sources:
+                detail += "，需核对取消或自引用"
+        lines.append(f"\n{action} {target} ← {'、'.join(sources)}\n  {detail}")
+    return "\n".join(lines)
+
+
+def next_candidates(scope):
+    """Sample each queue separately so old rows and approvals cannot crowd out work."""
+    groups = defaultdict(list)
+    for status, phase, sample in phase_samples(scope):
+        group = status
+        if phase in WAITING:
+            group = "等待验证或发布"
+        elif phase == "未分类":
+            group = phase
+        groups[group].append(sample)
+
+    def take(*keys):
+        return [item for key in keys for turn in zip_longest(*groups[key])
+                for item in turn if item is not None][:ACTIVE_LIMIT]
+
+    return take(*PHASES), take("等待验证或发布"), take("未分类")
 
 
 def handoff_lines(name, tasks):
@@ -282,23 +343,34 @@ def next_tasks(designs, name, root):
         lines.append(f"待建任务 {len(missing)} 项（最多列五项）：{'、'.join(missing[:ACTIVE_LIMIT])}")
     if not name:
         lines.extend(handoff_summary(scope))
-    candidates = next_candidates(scope)
-    deferred = sum(t["phase"] == "后置" for d in scope.values() for t in d["tasks"] or [])
+    candidates, waiting, unmarked = next_candidates(scope)
+    phases = Counter(t["phase"] for d in scope.values() for t in d["tasks"] or [])
+    pending = sum(phases[p] for p in WAITING)
+    deferred = phases["后置"]
+    ready = counts["进行中"] + counts["待办"] - deferred - pending - phases["未分类"]
     if deferred:
         lines.append(f"后置 {deferred} 项，未列入候选。用 --phase 后置 查看项目清单。")
     blocked = sample_tasks(scope, "阻塞")
     prerequisites = {}
-    for label, items, total in (
-        ("候选", candidates, counts["进行中"] + counts["待办"] - deferred),
+    queues = [
+        ("候选", candidates, ready),
+        ("等待验证或发布", waiting, pending),
         ("阻塞", blocked, counts["阻塞"]),
-    ):
+        ("未分类", unmarked, phases["未分类"]),
+    ]
+    if name:  # Review the existing work in a selected requirement before starting a new item.
+        queues.insert(0, queues.pop())
+    for label, items, total in queues:
         if not items:
-            lines.append(f"暂无{label}任务。")
+            if label in ("候选", "阻塞"):
+                lines.append(f"暂无{label}任务。")
             continue
         summary = f"共 {total} 项，展示 {len(items)} 项" if total > len(items) else str(total)
         lines.append(f"{label}任务（{summary}）")
+        if label == "未分类":
+            lines.append("用 --triage 查全部进行中项，核对实际进展。")
         for key, task in items:
-            if not name and label == "候选":
+            if not name and label != "阻塞":
                 phase = task["phase"] or task["status"]
                 detail = f"{task['status']} {task['id']}  {preview(task['plan'])}（{phase}）"
             else:

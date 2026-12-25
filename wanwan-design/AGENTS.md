@@ -7,5 +7,5 @@
 已有需求原处维护。沿用团队工单，采用模板时用 `python -B .agents/skills/wanwan-design/scripts/requirements.py`（按安装路径调整）执行以下操作。
 
 - 接手先 `--search 关键词`，再看相关规则、任务和代码。新建用 `--create "名称"` 同建设计和任务。
-- 保留原编号和签批。本项现场验证未做时保留进行中、注明下一步。归档先 `--archive-preview 编号` 核对交付，经授权再 `--archive 编号`。
+- 保留原编号和签批。只剩现场验证时保持进行中，在证据栏写 `【待业务验收】` 和缺口。盘点用 `--triage 任务编号 ...` 核对验收原文与引用。归档先 `--archive-preview 编号` 核对交付，经授权再 `--archive 编号`。
 - 变更后 `--review 编号`。已启用看板时依次 `--write`、`--check`，不手改生成区。
