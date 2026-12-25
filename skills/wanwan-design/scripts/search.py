@@ -247,9 +247,10 @@ def triage(designs, selected):
     # Short legacy IDs are local to a table and cannot identify a project-wide owner.
     index = {t["id"]: (key, t) for key, t in tasks if "-" in t["id"]}
     groups = defaultdict(list)
+    reference = re.compile(rf"(共验|并入)\s*(T{ids.SERIAL}-[1-9][0-9]*)(?![0-9-])")
     for key, task in tasks:
-        for action, target in re.findall(rf"(共验|并入)\s*(T{ids.SERIAL}-[1-9][0-9]*)(?![0-9-])",
-                                         task["evidence"]):
+        links = reference.findall(task["result"]) + reference.findall(task["evidence"])
+        for action, target in dict.fromkeys(links):
             if not selected or task["id"] in selected or target in selected:
                 groups[action, target].append(f"{key}/{task['id']}")
     for (action, target), sources in groups.items():

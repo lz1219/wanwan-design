@@ -577,6 +577,11 @@ with req.ids.locked(Path(sys.argv[1])):
         self.assertIn("并入 T000000-2 ←", focused)
         self.assertNotIn("另一项", focused)
         self.assertNotEqual(self.run_board(self.project, "--triage", "T000000-3").returncode, 0)
+        # A handoff can appear in the result, the evidence, or both.
+        for cells in ("并入 T000000-2 | 范围相同", "并入 T000000-2 | 并入 T000000-2"):
+            path.write_bytes(original.replace("— | 并入 T000000-2".encode(), cells.encode()))
+            summary = self.ok("--triage", "T000000-2")
+            self.assertEqual(summary.count("REQ-000000-联合/T000000-3"), 1)
 
     def test_triage_scopes_short_ids_and_keeps_unmarked_out_of_candidates(self):
         for name in ("a", "b"):
